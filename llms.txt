@@ -1,0 +1,27 @@
+# YRC Canteen — เช็คยอดบัตรโรงอาหารยุพราช
+
+> YRC Canteen is a free, unofficial Android home-screen widget made by a student (Trophoston) for students of Yupparaj Wittayalai School (โรงเรียนยุพราชวิทยาลัย), Chiang Mai, Thailand. It shows the student's canteen card balance (เงินคงเหลือในบัตรโรงอาหาร), today's spending and the latest transaction. It is not affiliated with the school.
+
+## Key facts
+
+- Purpose: เช็คยอดบัตรโรงอาหารยุพราช (check the Yupparaj canteen card balance) from the Android home screen, without opening the school website.
+- Platform: Android only (APK, current version V5, 79.3 MB). Free and open source.
+- Login: the same username and password as the school canteen website (canteen.yupparaj.ac.th).
+- Privacy: credentials are stored encrypted on the device and sent only to yupparaj.ac.th. No other server is involved.
+- Widget sizes: 2×1, 4×1, 2×2, 4×2, 4×3.
+- iPhone users: use the separate Scriptable widget by Boatkungg (https://github.com/Boatkungg/YRC-Canteen-Widget), or the school canteen website.
+- Without any app: log in at https://canteen.yupparaj.ac.th/login.
+
+## How to set it up
+
+1. Download and install the APK on Android.
+2. Log in with the school canteen website account.
+3. Long-press an empty spot on the home screen, choose "Widgets", drag YRC Canteen onto the screen.
+4. Open the app to change colours, font and which details appear.
+
+## Links
+
+- Landing page: https://trophoston.github.io/yrc-canteen-android/
+- Download (V5): https://trophoston.github.io/yrc-canteen-android/download_file/current_version/YRC_Canteen_installer_V_V.apk
+- Source code: https://github.com/Trophoston/yrc-canteen-android
+- Contact: https://www.instagram.com/trophoston/

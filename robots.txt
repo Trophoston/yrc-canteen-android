@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://trophoston.github.io/yrc-canteen-android/sitemap.xml
