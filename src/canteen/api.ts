@@ -102,7 +102,6 @@ async function fetchText(
 
   if (Object.keys(jar).length) {
     headers.Cookie = buildCookieHeader(jar);
-    logger?.(`send cookies: ${headers.Cookie}`);
   }
 
   if (method === 'POST' && !headers.Origin) {
@@ -119,7 +118,6 @@ async function fetchText(
   const cookies = getHeaderSetCookies(response.headers);
   if (cookies.length) {
     mergeSetCookies(jar, cookies);
-    logger?.(`received cookies: ${cookies.map((cookie) => cookie.split(';')[0]).join(', ')}`);
   }
   return { html, response };
 }

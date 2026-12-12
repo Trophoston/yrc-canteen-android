@@ -121,7 +121,7 @@ export async function saveWidgetState(state: WidgetState): Promise<void> {
 }
 
 export async function clearWidgetState(): Promise<void> {
-  await AsyncStorage.removeItem(STATE_KEY);
+  await AsyncStorage.multiRemove([STATE_KEY, DEBUG_HTML_KEY, FETCH_SLOT_KEY]);
 }
 
 /** Remembers which scheduled time-slot was last auto-fetched, so each slot fetches once. */

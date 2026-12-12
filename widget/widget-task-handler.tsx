@@ -29,11 +29,10 @@ async function safeRefresh(): Promise<WidgetState> {
     console.warn('Widget refresh failed', error);
     const cached = await loadWidgetState();
     return {
+      ...cached,
       status: 'error',
       balance: null,
-      ownerName: cached.ownerName,
-      lastUpdatedAt: Date.now(),
-      theme: cached.theme,
+      extras: null,
       errorMessage: 'อัปเดตไม่สำเร็จ',
     };
   }
@@ -78,6 +77,7 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
     case 'WIDGET_CLICK':
       // Manual refresh always fetches, and satisfies the current slot if there is one.
       if (props.clickAction === REFRESH_CLICK_ACTION) {
+        render({ ...await loadWidgetState(), status: 'loading', errorMessage: undefined });
         await fetchAndRender(scheduledSlot());
       }
       break;

@@ -4,7 +4,7 @@
     "slug": "yrc-canteen-android",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/newlogocool.png",
+    "icon": "./assets/images/bowl-icon.png",
     "scheme": "yrccanteenandroid",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -13,9 +13,9 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#ffffff",
-        "foregroundImage": "./assets/images/newlogocool.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#FFD36A",
+        "foregroundImage": "./assets/images/bowl-adaptive.png",
+        "monochromeImage": "./assets/images/bowl-mono.png"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
@@ -23,19 +23,19 @@
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/newlogocool.png"
+      "favicon": "./assets/images/bowl.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/newlogocool.png",
-          "imageWidth": 200,
+          "image": "./assets/images/bowl.png",
+          "imageWidth": 128,
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff",
+          "backgroundColor": "#C4D4CA",
           "dark": {
-            "backgroundColor": "#000000"
+            "backgroundColor": "#242323"
           }
         }
       ],
@@ -43,7 +43,9 @@
         "react-native-android-widget",
         {
           "fonts": [
-            "./assets/font/LINESeedSansTH_A_Rg.ttf"
+            "./assets/font/LINESeedSansTH_A_Rg.ttf",
+            "./assets/font/LINESeedSansTH_Bd.ttf",
+            "./assets/font/BarlowCondensed-SemiBold.ttf"
           ],
           "widgets": [
             {
@@ -54,8 +56,8 @@
               "minHeight": "40dp",
               "targetCellWidth": 2,
               "targetCellHeight": 1,
-              "maxResizeWidth": "320dp",
-              "maxResizeHeight": "180dp",
+              "maxResizeWidth": "480dp",
+              "maxResizeHeight": "480dp",
               "resizeMode": "horizontal|vertical",
               "previewImage": "./assets/images/widget-preview-2x1.png",
               "updatePeriodMillis": 1800000
@@ -64,12 +66,12 @@
               "name": "Canteen4x1",
               "label": "YRC Canteen 4×1",
               "description": "ยอดเงินคงเหลือแบบแถบบาง",
-              "minWidth": "350dp",
+              "minWidth": "110dp",
               "minHeight": "40dp",
               "targetCellWidth": 4,
               "targetCellHeight": 1,
               "maxResizeWidth": "480dp",
-              "maxResizeHeight": "200dp",
+              "maxResizeHeight": "480dp",
               "resizeMode": "horizontal|vertical",
               "previewImage": "./assets/images/widget-preview-4x1.png",
               "updatePeriodMillis": 1800000
@@ -78,12 +80,12 @@
               "name": "Canteen4x2",
               "label": "YRC Canteen 4×2",
               "description": "ยอดเงินคงเหลือ พร้อมชื่อบัญชีและเวลาอัปเดต",
-              "minWidth": "350dp",
-              "minHeight": "110dp",
+              "minWidth": "110dp",
+              "minHeight": "40dp",
               "targetCellWidth": 4,
               "targetCellHeight": 2,
               "maxResizeWidth": "480dp",
-              "maxResizeHeight": "320dp",
+              "maxResizeHeight": "480dp",
               "resizeMode": "horizontal|vertical",
               "previewImage": "./assets/images/widget-preview-4x2.png",
               "updatePeriodMillis": 1800000
@@ -92,8 +94,8 @@
               "name": "Canteen4x3",
               "label": "YRC Canteen 4×3",
               "description": "ยอดเงินคงเหลือขนาดใหญ่ เห็นชัดเต็มตา",
-              "minWidth": "350dp",
-              "minHeight": "180dp",
+              "minWidth": "110dp",
+              "minHeight": "40dp",
               "targetCellWidth": 4,
               "targetCellHeight": 3,
               "maxResizeWidth": "480dp",
@@ -107,11 +109,11 @@
               "label": "YRC Canteen 2×2",
               "description": "ยอดเงินคงเหลือแบบจัตุรัสกะทัดรัด",
               "minWidth": "110dp",
-              "minHeight": "110dp",
+              "minHeight": "40dp",
               "targetCellWidth": 2,
               "targetCellHeight": 2,
-              "maxResizeWidth": "320dp",
-              "maxResizeHeight": "320dp",
+              "maxResizeWidth": "480dp",
+              "maxResizeHeight": "480dp",
               "resizeMode": "horizontal|vertical",
               "previewImage": "./assets/images/widget-preview-2x2.png",
               "updatePeriodMillis": 1800000

@@ -44,16 +44,16 @@ export async function updateAppearance(partial: Partial<WidgetPreferences>): Pro
 }
 
 export async function persistCredentials(credentials: Credentials, logger?: LogHandler): Promise<WidgetState> {
-  logger?.('กำลังบันทึกบัญชีเจ้าของบัตร (นักเรียน)...');
-  await saveCredentials(credentials);
-  await clearWidgetState();
-  logger?.('ล้างแคชยอดเงินเดิมเรียบร้อย');
-  return refreshWidgetState(logger);
+  return syncAccount(credentials, logger);
 }
 
 export async function refreshWidgetState(logger?: LogHandler): Promise<WidgetState> {
+  return syncAccount(null, logger);
+}
+
+async function syncAccount(newAccount: Credentials | null, logger?: LogHandler): Promise<WidgetState> {
   logger?.('เริ่มดึงข้อมูลยอดเงินล่าสุด');
-  const [credentials, preferences] = await Promise.all([loadCredentials(), loadPreferences()]);
+  const [credentials, preferences] = await Promise.all([newAccount ?? loadCredentials(), loadPreferences()]);
   const baseState: WidgetState = applyAppearance(
     {
       status: 'loading',
@@ -79,6 +79,11 @@ export async function refreshWidgetState(logger?: LogHandler): Promise<WidgetSta
 
   try {
     const snapshot = await fetchCanteenSnapshot(credentials, logger);
+    // Only replace the saved account after the new sign-in has succeeded.
+    if (newAccount) {
+      await saveCredentials(newAccount);
+      await clearWidgetState();
+    }
     if (snapshot.debugHtml) {
       await saveDebugHtml(snapshot.debugHtml);
     }
@@ -111,7 +116,7 @@ export async function refreshWidgetState(logger?: LogHandler): Promise<WidgetSta
       status: 'error',
       errorMessage: error instanceof Error ? error.message : 'ดึงข้อมูลไม่สำเร็จ',
     };
-    await saveWidgetState(state);
+    if (!newAccount) await saveWidgetState(state);
     return state;
   }
 }

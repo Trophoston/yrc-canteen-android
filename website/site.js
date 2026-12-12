@@ -149,7 +149,7 @@
   // Scroll reveals, staggered within each group.
   const groups = [
     ['.section-title'], ['.steps li'], ['.alternatives-heading'], ['.quick-link'],
-    ['#faq > h2'], ['#faq details'], ['#versions > h2'], ['#versions details'], ['footer > *'],
+    ['#faq > h2'], ['#faq details'], ['#versions > h2'], ['#versions details'], ['.footer-brand, .footer-col, .disclaimer'],
   ];
   const reveal = new IntersectionObserver(entries => {
     for (const entry of entries) {
@@ -168,6 +168,11 @@
         reveal.observe(el);
       });
     }
+    const once = (el, threshold) => new IntersectionObserver(([entry], observer) => {
+      if (entry.isIntersecting) { el.classList.add('in'); observer.disconnect(); }
+    }, { threshold }).observe(el);
+    once(document.querySelector('.site-footer'), .05);
+    once(document.querySelector('.footer-word'), .35);
     const guide = document.querySelector('.guide');
     guide.classList.add('reveal-guide');
     new IntersectionObserver(([entry], observer) => {

@@ -1,980 +1,344 @@
+import { useCanteen } from '@/src/canteen/useCanteen';
+import { color as c, font as f } from '@/src/components/theme';
+import WidgetEditor from '@/src/components/WidgetEditor';
+import { Feather } from '@expo/vector-icons';
+import { StatusBar } from 'expo-status-bar';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  WIDGET_NAMES,
-  loadCredentials,
-  loadPreferencesWithDefaults,
-  loadWidgetState,
-  logout,
-  persistCredentials,
-  refreshWidgetState,
-  updateAppearance,
-} from '@/src/canteen/service';
-import { loadDebugHtml } from '@/src/canteen/storage';
-import type {
-  WidgetFont,
-  WidgetFontSize,
-  WidgetPreferences,
-  WidgetState,
-  WidgetStatKey,
-  WidgetTheme,
-} from '@/src/canteen/types';
-import ColorPicker from '@/src/components/ColorPicker';
-import HelloWidget from '@/widget/HelloWidget';
-import * as Clipboard from 'expo-clipboard';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Linking,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  TextStyle,
-  View,
-  useWindowDimensions,
+  ActivityIndicator, Alert, BackHandler, Image, KeyboardAvoidingView, Linking, Modal,
+  Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View,
 } from 'react-native';
-import { WidgetPreview, requestWidgetUpdate } from 'react-native-android-widget';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { loadDebugHtml } from '@/src/canteen/storage';
+import * as Clipboard from 'expo-clipboard';
 
-const FONT_REGULAR = 'LINESeedSansTH-Regular';
-const textFontStyle: TextStyle = { fontFamily: FONT_REGULAR };
+const artwork = require('../assets/images/lunch-break.png');
+const bowl = require('../assets/images/bowl.png');
+const tabs = [
+  { id: 'home', name: 'ยอดเงิน', icon: 'home', title: 'YRC CANTEEN' },
+  { id: 'editor', name: 'วิดเจ็ต', icon: 'grid', title: 'WIDGETS' },
+  { id: 'account', name: 'บัญชี', icon: 'user', title: 'ACCOUNT' },
+] as const;
+type Tab = typeof tabs[number]['id'];
+type Sheet = 'guide' | 'log';
+type Canteen = ReturnType<typeof useCanteen>;
+type Icon = React.ComponentProps<typeof Feather>['name'];
 
-const BG_PRESETS: (string | null)[] = [null, '#f6f1e6', '#ffffff', '#1d1b18', '#0e3b2e', '#172554', '#3b1d2e'];
-const TEXT_PRESETS: (string | null)[] = [null, '#1f1d18', '#ffffff', '#f6f1e6', '#1f9d55', '#e2b714'];
-const FONT_OPTIONS: { value: WidgetFont; label: string }[] = [
-  { value: 'line-seed', label: 'LINE Seed (เริ่มต้น)' },
-  { value: 'system', label: 'ฟอนต์ในเครื่อง' },
-];
-const FONT_SIZE_OPTIONS: { value: WidgetFontSize; label: string }[] = [
-  { value: 'small', label: 'เล็ก' },
-  { value: 'medium', label: 'กลาง' },
-  { value: 'large', label: 'ใหญ่' },
-];
-const STAT_OPTIONS: { key: WidgetStatKey; label: string }[] = [
-  { key: 'today', label: 'ใช้วันนี้' },
-  { key: 'count', label: 'จำนวนรายการ' },
-  { key: 'biggest', label: 'จ่ายสูงสุด' },
-  { key: 'last', label: 'ล่าสุด' },
-];
-
-export default function Index() {
-  const [widgetState, setWidgetState] = useState<WidgetState | null>(null);
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [theme, setTheme] = useState<WidgetTheme>('light');
-  const [prefs, setPrefs] = useState<WidgetPreferences | null>(null);
-  const [pickerTarget, setPickerTarget] = useState<null | 'bg' | 'text'>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [logs, setLogs] = useState<string[]>([]);
-  const [logsVisible, setLogsVisible] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [loggingOut, setLoggingOut] = useState(false);
-  const { width } = useWindowDimensions();
-
-  const scale = useMemo(() => {
-    const normalized = width / 420;
-    return Math.max(Math.min(normalized, 1.15), 0.85);
-  }, [width]);
-
-  const previewWidth = useMemo(() => {
-    const containerPadding = Math.round(24 * scale);
-    const availableWidth = width - containerPadding * 2;
-    const minWidth = 260;
-    const maxWidth = 360;
-    return Math.min(Math.max(availableWidth, minWidth), maxWidth);
-  }, [scale, width]);
-
-  const previewHeight = useMemo(() => Number((previewWidth * (200 / 320)).toFixed(1)), [previewWidth]);
-
-  const gallerySizes = useMemo(() => {
-    const full = previewWidth;
-    const half = Math.round(full * 0.52);
-    const r = (value: number) => Math.round(value);
-    return [
-      { name: 'YRC Canteen 2×1', hint: 'เล็กสุด เน้นยอดเงิน', w: half, h: r(half * 0.46) },
-      { name: 'YRC Canteen 4×1', hint: 'แถบบาง เต็มความกว้าง', w: full, h: r(full * 0.2) },
-      { name: 'YRC Canteen 4×2', hint: 'ยอดเงิน + ชื่อบัญชี + เวลา', w: full, h: r(full * 0.42) },
-      { name: 'YRC Canteen 4×3', hint: 'ใหญ่ + ข้อมูลเสริม + เพื่อนตัวน้อย', w: full, h: r(full * 0.62) },
-      { name: 'YRC Canteen 2×2', hint: 'จัตุรัสกะทัดรัด', w: half, h: half },
-    ];
-  }, [previewWidth]);
-
-  const styles = useMemo(() => createStyles(scale), [scale]);
-
-  const appendLog = useCallback((message: string) => {
-    setLogs((current) => {
-      const timestamp = new Date().toLocaleTimeString('th-TH', {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      });
-      const entry = `[${timestamp}] ${message}`;
-      return [entry, ...current].slice(0, 50);
-    });
-  }, []);
-
-  const showError = useCallback(
-    (message: string) => {
-      appendLog(`[ผิดพลาด] ${message}`);
-      setErrorMessage(message);
-    },
-    [appendLog],
-  );
-
-  useEffect(() => {
-    let isMounted = true;
-    (async () => {
-      try {
-        const [state, prefs, credentials] = await Promise.all([
-          loadWidgetState(),
-          loadPreferencesWithDefaults(),
-          loadCredentials(),
-        ]);
-        if (!isMounted) {
-          return;
-        }
-        setWidgetState(state);
-        setTheme(prefs.theme);
-        setPrefs(prefs);
-        if (credentials) {
-          setUsername(credentials.username);
-          setPassword(credentials.password);
-        }
-      } catch (error) {
-        console.warn('Failed to load stored data', error);
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
-      }
-    })();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const previewState: WidgetState = useMemo(
-    () =>
-      widgetState ?? {
-        status: 'idle',
-        balance: null,
-        ownerName: null,
-        lastUpdatedAt: null,
-        theme,
-      },
-    [widgetState, theme],
-  );
-
-  const pushWidgetUpdate = useCallback(async (state: WidgetState) => {
-    // Update every registered size; each instance is rendered at its own dimensions.
-    await Promise.all(
-      WIDGET_NAMES.map((widgetName) =>
-        requestWidgetUpdate({
-          widgetName,
-          renderWidget: (info) => (
-            <HelloWidget state={state} width={info.width} height={info.height} />
-          ),
-        }).catch((error) => console.warn(`Widget update failed: ${widgetName}`, error)),
-      ),
-    );
-  }, []);
-
-  const handleRefresh = useCallback(async () => {
-    setRefreshing(true);
-    appendLog('เริ่มอัปเดตข้อมูลด้วยตนเอง');
-    try {
-      const state = await refreshWidgetState(appendLog);
-      setWidgetState(state);
-      await pushWidgetUpdate(state);
-      if (state.status === 'ready') {
-        appendLog(`อัปเดตสำเร็จ ยอดคงเหลือ ${state.balance}`);
-      } else if (state.status === 'error') {
-        showError(state.errorMessage ?? 'ดึงข้อมูลไม่สำเร็จ');
-      }
-    } catch (error) {
-      console.warn('Refresh failed', error);
-      showError('อัปเดตไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่อหรือล็อกอินอีกครั้ง');
-    } finally {
-      setRefreshing(false);
-    }
-  }, [appendLog, pushWidgetUpdate, showError]);
-
-  const handleSaveCredentials = useCallback(async () => {
-    if (!username || !password) {
-      showError('กรอกชื่อผู้ใช้และรหัสผ่านให้ครบก่อนบันทึก');
-      return;
-    }
-    setSaving(true);
-    appendLog('กำลังบันทึกบัญชีใหม่ (นักเรียน)');
-    try {
-      const state = await persistCredentials({ username: username.trim(), password, userType: 'student' }, appendLog);
-      setWidgetState(state);
-      await pushWidgetUpdate(state);
-      if (state.status === 'error') {
-        showError(state.errorMessage ?? 'บันทึกแล้วแต่ดึงข้อมูลไม่สำเร็จ');
-      } else {
-        appendLog('บันทึกข้อมูลบัญชีสำเร็จ');
-      }
-    } catch (error) {
-      console.warn('Failed to save credentials', error);
-      showError('บันทึกไม่สำเร็จ ลองใหม่อีกครั้งภายหลัง');
-    } finally {
-      setSaving(false);
-    }
-  }, [appendLog, password, pushWidgetUpdate, showError, username]);
-
-  const handleLogout = useCallback(async () => {
-    setLoggingOut(true);
-    setErrorMessage(null);
-    setLogs([]);
-    setLogsVisible(false);
-    appendLog('กำลังรีเซ็ตข้อมูลทั้งหมด');
-    try {
-      const state = await logout(appendLog);
-      setWidgetState(state);
-      setTheme(state.theme);
-      setUsername('');
-      setPassword('');
-      await pushWidgetUpdate(state);
-      appendLog('ข้อมูลถูกล้างแล้ว พร้อมเริ่มใหม่');
-    } catch (error) {
-      console.warn('Logout failed', error);
-      showError('ออกจากระบบไม่สำเร็จ ลองใหม่อีกครั้ง');
-    } finally {
-      setLoggingOut(false);
-    }
-  }, [appendLog, pushWidgetUpdate, showError]);
-
-  const applyAppearancePref = useCallback(
-    async (partial: Partial<WidgetPreferences>) => {
-      setPrefs((current) => (current ? { ...current, ...partial } : current));
-      if (partial.theme) {
-        setTheme(partial.theme);
-      }
-      try {
-        const state = await updateAppearance(partial);
-        setWidgetState(state);
-        await pushWidgetUpdate(state);
-      } catch (error) {
-        console.warn('Failed to update appearance', error);
-      }
-    },
-    [pushWidgetUpdate],
-  );
-
-  const handleThemeToggle = useCallback(
-    (nextValue: boolean) => applyAppearancePref({ theme: nextValue ? 'dark' : 'light' }),
-    [applyAppearancePref],
-  );
-
-  const handlePickColor = useCallback(
-    (hex: string) => {
-      if (!pickerTarget) return;
-      const existing = prefs?.recentColors ?? [];
-      const recentColors = [hex, ...existing.filter((c) => c.toLowerCase() !== hex.toLowerCase())].slice(0, 8);
-      applyAppearancePref(
-        pickerTarget === 'bg'
-          ? { backgroundColor: hex, recentColors }
-          : { textColor: hex, recentColors },
-      );
-      setPickerTarget(null);
-    },
-    [pickerTarget, prefs, applyAppearancePref],
-  );
-
-  const handleClearColor = useCallback(() => {
-    if (!pickerTarget) return;
-    applyAppearancePref(pickerTarget === 'bg' ? { backgroundColor: null } : { textColor: null });
-    setPickerTarget(null);
-  }, [pickerTarget, applyAppearancePref]);
-
-  const toggleStat = useCallback(
-    (key: WidgetStatKey) => {
-      const current = prefs?.visibleStats ?? [];
-      const next = current.includes(key) ? current.filter((k) => k !== key) : [...current, key];
-      applyAppearancePref({ visibleStats: next });
-    },
-    [prefs, applyAppearancePref],
-  );
-
-  const handleCopyDebugHtml = useCallback(async () => {
-    try {
-      const html = await loadDebugHtml();
-      if (!html) {
-        appendLog('ยังไม่มี HTML แดชบอร์ด กรุณากดดึงข้อมูลก่อน');
-        return;
-      }
-      await Clipboard.setStringAsync(html);
-      appendLog(`คัดลอก HTML แดชบอร์ดแล้ว (${html.length} ตัวอักษร) นำไปส่งให้ผู้พัฒนาได้เลย`);
-    } catch (error) {
-      console.warn('Copy debug html failed', error);
-      appendLog('คัดลอก HTML ไม่สำเร็จ');
-    }
-  }, [appendLog]);
-
-  const handleOpenCredit = useCallback(() => {
-    Linking.openURL('https://www.instagram.com/trophoston/').catch((error) => {
-      console.warn('Failed to open Instagram link', error);
-    });
-  }, []);
-
-  const handleOpenCredit2 = useCallback(() => {
-    Linking.openURL('https://github.com/Trophoston/yrc-canteen-android').catch((error) => {
-      console.warn('Failed to open Github link', error);
-    });
-  }, []);
-
+function Circle({ icon, label, onPress, loading, dark }: {
+  icon: Icon; label: string; onPress: () => void; loading?: boolean; dark?: boolean;
+}) {
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.headerRow}>
-        <Text style={styles.heading}>Widget Preview</Text>
-        <Pressable style={styles.infoButton} onPress={() => setLogsVisible(true)}>
-          <Text style={styles.infoButtonText}>Log</Text>
-        </Pressable>
-      </View>
-      <View style={styles.previewWrapper}>
-        <WidgetPreview
-          renderWidget={() => (
-            <HelloWidget state={previewState} width={previewWidth} height={previewHeight} />
-          )}
-          width={previewWidth}
-          height={previewHeight}
-        />
-      </View>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+      disabled={loading} style={({ pressed }) => [s.circle, dark && s.dark, pressed && s.pressed]}>
+      {loading ? <ActivityIndicator color={dark ? c.paper : c.ink} /> :
+        <Feather name={icon} size={21} color={dark ? c.paper : c.ink} />}
+    </Pressable>
+  );
+}
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>บัญชีโรงอาหาร</Text>
-        <Text style={styles.sectionHint}>ข้อมูลจะถูกเก็บอย่างปลอดภัยไว้บนอุปกรณ์เท่านั้น</Text>
+function updated(at: number | null) {
+  if (!at) return 'ยังไม่ได้อัปเดต';
+  const date = new Date(at);
+  const time = date.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const day = date.toDateString() === new Date().toDateString() ? 'วันนี้' :
+    date.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+  return 'อัปเดต' + (day === 'วันนี้' ? '' : ' ') + day + ' ' + time + ' น.';
+}
 
-        <TextInput
-          placeholder="ชื่อผู้ใช้"
-          value={username}
-          onChangeText={setUsername}
-          autoCapitalize="none"
-          autoCorrect={false}
-          style={styles.input}
-        />
-        <TextInput
-          placeholder="รหัสผ่าน"
-          value={password}
-          onChangeText={setPassword}
-          autoCapitalize="none"
-          secureTextEntry
-          style={styles.input}
-        />
-
-        <Pressable style={styles.button} onPress={handleSaveCredentials} disabled={saving}>
-          {saving ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.buttonText}>บันทึกข้อมูล</Text>}
-        </Pressable>
-
-        {/* <Pressable
-          style={[styles.button, styles.logoutButton]}
-          onPress={handleLogout}
-          disabled={loggingOut || saving}
-        >
-          {loggingOut ? (
-            <ActivityIndicator color="#b91c1c" />
-          ) : (
-            <Text style={styles.logoutButtonText}>ออกจากระบบ</Text>
-          )}
-        </Pressable> */}
-      </View>
-
-      <View style={styles.section}>
-        <View style={styles.rowBetween}>
-          <View>
-            <Text style={styles.sectionTitle}>โหมดสี</Text>
-            <Text style={styles.sectionHint}>ปรับสีพื้นหลังของวิดเจ็ต</Text>
-          </View>
-          <Switch value={theme === 'dark'} onValueChange={handleThemeToggle} />
+function Balance({ model, navigate }: { model: Canteen; navigate: (tab: Tab) => void }) {
+  const { width } = useWindowDimensions();
+  const { state, sync, busy, username } = model;
+  const { extras, balance } = state;
+  // Reserve room for long amounts even on small displays without native auto-fit.
+  const available = Math.min(width, 500) - 68;
+  const amountSize = Math.min(73, Math.floor(available / Math.max(1, (balance?.length ?? 0) * 0.6)));
+  const current = state.lastUpdatedAt && new Date(state.lastUpdatedAt).toDateString() === new Date().toDateString();
+  const last = extras?.lastTransaction;
+  const hasData = extras?.todaySpent != null;
+  return (
+    <ScrollView contentContainerStyle={s.page} showsVerticalScrollIndicator={false}>
+      <Text style={s.owner}>{state.ownerName || username}</Text>
+      <View style={s.balance}>
+        <View style={s.row}>
+          <Text style={s.label}>ยอดเงินคงเหลือ</Text>
+          <Circle icon="refresh-cw" label="อัปเดตยอดเงิน" dark loading={!!busy} onPress={() => sync('refresh')} />
         </View>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>ปรับแต่งหน้าตาวิดเจ็ต</Text>
-        <Text style={styles.sectionHint}>เลือกสีพื้นหลัง สีตัวอักษร ฟอนต์ และขนาด (เลือก Auto เพื่อใช้ตามธีม)</Text>
-
-        <Text style={styles.fieldLabel}>สีพื้นหลัง</Text>
-        <View style={styles.swatchRow}>
-          {BG_PRESETS.map((color, index) => {
-            const selected = (prefs?.backgroundColor ?? null) === color;
-            return (
-              <Pressable
-                key={`bg-${index}`}
-                onPress={() => applyAppearancePref({ backgroundColor: color })}
-                style={[
-                  styles.swatch,
-                  color ? { backgroundColor: color } : styles.swatchAuto,
-                  selected && styles.swatchSelected,
-                ]}
-              >
-                {color ? null : <Text style={styles.swatchAutoText}>Auto</Text>}
-              </Pressable>
-            );
-          })}
-        </View>
-        <Pressable style={styles.customColorBtn} onPress={() => setPickerTarget('bg')}>
-          <View style={[styles.customColorChip, { backgroundColor: prefs?.backgroundColor ?? '#f6f1e6' }]} />
-          <Text style={styles.customColorText}>
-            {prefs?.backgroundColor ? `กำหนดเอง ${prefs.backgroundColor.toUpperCase()}` : 'ปรับแต่งสีเองด้วยจานสี'}
-          </Text>
-        </Pressable>
-
-        <Text style={styles.fieldLabel}>สีตัวอักษร</Text>
-        <View style={styles.swatchRow}>
-          {TEXT_PRESETS.map((color, index) => {
-            const selected = (prefs?.textColor ?? null) === color;
-            return (
-              <Pressable
-                key={`tx-${index}`}
-                onPress={() => applyAppearancePref({ textColor: color })}
-                style={[
-                  styles.swatch,
-                  color ? { backgroundColor: color } : styles.swatchAuto,
-                  selected && styles.swatchSelected,
-                ]}
-              >
-                {color ? null : <Text style={styles.swatchAutoText}>Auto</Text>}
-              </Pressable>
-            );
-          })}
-        </View>
-        <Pressable style={styles.customColorBtn} onPress={() => setPickerTarget('text')}>
-          <View style={[styles.customColorChip, { backgroundColor: prefs?.textColor ?? '#1f1d18' }]} />
-          <Text style={styles.customColorText}>
-            {prefs?.textColor ? `กำหนดเอง ${prefs.textColor.toUpperCase()}` : 'ปรับแต่งสีเองด้วยจานสี'}
-          </Text>
-        </Pressable>
-
-        <Text style={styles.fieldLabel}>ฟอนต์</Text>
-        <View style={styles.segRow}>
-          {FONT_OPTIONS.map((opt) => {
-            const active = (prefs?.font ?? 'line-seed') === opt.value;
-            return (
-              <Pressable
-                key={opt.value}
-                onPress={() => applyAppearancePref({ font: opt.value })}
-                style={[styles.segButton, active && styles.segButtonActive]}
-              >
-                <Text style={[styles.segButtonText, active && styles.segButtonTextActive]}>{opt.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <Text style={styles.fieldLabel}>ขนาดตัวอักษร</Text>
-        <View style={styles.segRow}>
-          {FONT_SIZE_OPTIONS.map((opt) => {
-            const active = (prefs?.fontSize ?? 'medium') === opt.value;
-            return (
-              <Pressable
-                key={opt.value}
-                onPress={() => applyAppearancePref({ fontSize: opt.value })}
-                style={[styles.segButton, active && styles.segButtonActive]}
-              >
-                <Text style={[styles.segButtonText, active && styles.segButtonTextActive]}>{opt.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <View style={[styles.rowBetween, styles.extrasRow]}>
-          <View style={styles.extrasLabelWrap}>
-            <Text style={styles.fieldLabel}>แสดงข้อมูลเสริม</Text>
-            <Text style={styles.sectionHint}>เลือกข้อมูลที่จะโชว์บนวิดเจ็ตขนาดใหญ่</Text>
-          </View>
-          <Switch
-            value={prefs?.showExtras ?? true}
-            onValueChange={(value) => applyAppearancePref({ showExtras: value })}
-          />
-        </View>
-
-        {(prefs?.showExtras ?? true) ? (
-          <View style={styles.statChipRow}>
-            {STAT_OPTIONS.map((opt) => {
-              const active = (prefs?.visibleStats ?? []).includes(opt.key);
-              return (
-                <Pressable
-                  key={opt.key}
-                  onPress={() => toggleStat(opt.key)}
-                  style={[styles.statChip, active && styles.statChipActive]}
-                >
-                  <Text style={[styles.statChipText, active && styles.statChipTextActive]}>{opt.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        ) : null}
-
-        <View style={[styles.rowBetween, styles.extrasRow]}>
-          <View style={styles.extrasLabelWrap}>
-            <Text style={styles.fieldLabel}>เพื่อนตัวน้อย</Text>
-            <Text style={styles.sectionHint}>อารมณ์ของเพื่อนจะเปลี่ยนตามยอดเงินคงเหลือ</Text>
-          </View>
-          <Switch
-            value={prefs?.showPet ?? true}
-            onValueChange={(value) => applyAppearancePref({ showPet: value })}
-          />
-        </View>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>ตัวอย่างวิดเจ็ตแต่ละขนาด</Text>
-        <Text style={styles.sectionHint}>ดูหน้าตาของแต่ละขนาดก่อนเลือกเพิ่มลงหน้าจอ</Text>
-        {gallerySizes.map((item) => (
-          <View key={item.name} style={styles.galleryItem}>
-            <View style={styles.galleryPreview}>
-              <WidgetPreview
-                renderWidget={() => <HelloWidget state={previewState} width={item.w} height={item.h} />}
-                width={item.w}
-                height={item.h}
-              />
-            </View>
-            <Text style={styles.galleryName}>{item.name}</Text>
-            <Text style={styles.sectionHint}>{item.hint}</Text>
-          </View>
-        ))}
-      </View>
-
-      <View style={styles.section}>
-        <View style={styles.rowBetween}>
-          <View>
-            <Text style={styles.sectionTitle}>ข้อมูลปัจจุบัน</Text>
-            {previewState.ownerName ? (
-              <Text style={styles.sectionHint}>{previewState.ownerName}</Text>
-            ) : null}
-            <Text style={styles.sectionHint}>
-              {previewState.lastUpdatedAt
-                ? `อัปเดตล่าสุด: ${new Date(previewState.lastUpdatedAt).toLocaleTimeString('th-TH', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}`
-                : 'ยังไม่เคยอัปเดต'}
-            </Text>
-          </View>
-          <Pressable style={[styles.button, styles.secondaryButton]} onPress={handleRefresh} disabled={refreshing}>
-            {refreshing ? (
-              <ActivityIndicator color="#1f1f1f" />
-            ) : (
-              <Text style={styles.secondaryButtonText}>ดึงข้อมูลตอนนี้</Text>
-            )}
+        {balance ? <>
+          <Text style={[s.amount, { fontSize: amountSize, lineHeight: Math.ceil(amountSize * 1.25) }]}
+            adjustsFontSizeToFit numberOfLines={1}>{balance}</Text>
+          <Text style={s.meta} accessibilityLiveRegion="polite">{busy === 'refresh' ? 'กำลังอัปเดต…' : updated(state.lastUpdatedAt)}</Text>
+        </> : <>
+          <Text style={s.message} accessibilityLiveRegion="polite">{busy ? 'กำลังอัปเดต…' : 'ยังไม่มียอดเงิน'}</Text>
+          <Text style={s.meta}>ตรวจสอบอินเทอร์เน็ตแล้วแตะปุ่มรีเฟรช หรือตรวจสอบข้อมูลบัญชีโรงอาหาร</Text>
+          <Pressable style={s.fixAccount} onPress={() => navigate('account')} accessibilityRole="button">
+            <Text style={s.label}>ตรวจสอบบัญชี</Text><Feather name="arrow-up-right" size={20} />
           </Pressable>
+        </>}
+      </View>
+
+      <Pressable onPress={() => navigate('editor')} accessibilityRole="button" accessibilityLabel="ปรับแต่งวิดเจ็ต"
+        style={({ pressed }) => [s.customize, pressed && s.pressed]}>
+        <View style={s.row}>
+          <View><Text style={s.blackHeading}>MY WIDGET</Text><Text style={s.label}>ปรับแต่งวิดเจ็ต</Text></View>
+          <View style={[s.circle, s.dark]}><Feather name="arrow-up-right" size={22} color={c.paper} /></View>
         </View>
-      </View>
+        <View style={s.homeArt}><Image source={artwork} resizeMode="contain" style={s.illustration} /></View>
+      </Pressable>
 
-      <View style={styles.footer}>
-        <Text style={styles.disclaimer}>
-          หมายเหตุ: ระบบนี้อาจใช้งานไม่ได้ หากเว็บไซต์ canteen.yupparaj.ac.th มีการอัปเดตหรือเปลี่ยนแปลงโครงสร้างหน้าเว็บ
-        </Text>
-        <Text style={styles.footerText}>Credit</Text>
-        <Pressable onPress={handleOpenCredit} accessibilityRole="link">
-          <Text style={styles.footerLink}>@trophoston</Text>
-        </Pressable>
-        <Text style={styles.footerText}>Project Github Repositories</Text>
-        <Pressable onPress={handleOpenCredit2} accessibilityRole="link">
-          <Text style={styles.footerLink}>yrc-canteen-android</Text>
-        </Pressable>
-      </View>
-
-      {loading ? <ActivityIndicator style={styles.loadingIndicator} /> : null}
-
-      <Modal visible={logsVisible} animationType="slide" onRequestClose={() => setLogsVisible(false)}>
-        <View style={styles.logContainer}>
-          <View style={styles.logHeader}>
-            <Text style={styles.logTitle}>บันทึกการทำงาน</Text>
-            <View style={styles.logHeaderActions}>
-              <Pressable style={[styles.closeButton, styles.copyButton]} onPress={handleCopyDebugHtml}>
-                <Text style={styles.closeButtonText}>คัดลอก HTML</Text>
-              </Pressable>
-              <Pressable style={styles.closeButton} onPress={() => setLogsVisible(false)}>
-                <Text style={styles.closeButtonText}>ปิด</Text>
-              </Pressable>
+      {balance && <View style={s.summary}>
+        <View style={s.row}>
+          <Text style={s.heading}>SPENDING</Text>
+          <Text style={s.hint}>{current ? 'วันนี้' : updated(state.lastUpdatedAt)}</Text>
+        </View>
+        {hasData ? <>
+          <View style={s.pair}>
+            <View style={[s.stat, { backgroundColor: c.yellow }]}>
+              <Text style={s.meta}>{current ? 'ใช้วันนี้' : 'ยอดใช้จ่าย'}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={s.value}>{extras.todaySpent}</Text>
+            </View>
+            <View style={[s.stat, { backgroundColor: c.cyan }]}>
+              <Text style={s.meta}>จำนวนรายการ</Text>
+              <Text style={s.value}>{extras.transactionCount ?? '—'}</Text>
             </View>
           </View>
-          <ScrollView style={styles.logScroll} contentContainerStyle={styles.logContent}>
-            {logs.length === 0 ? (
-              <Text style={styles.logEmpty}>ยังไม่มีข้อมูลการทำงาน</Text>
-            ) : (
-              logs.map((entry, index) => (
-                <Text key={index} style={styles.logEntry}>
-                  {entry}
-                </Text>
-              ))
-            )}
-          </ScrollView>
-        </View>
-      </Modal>
-
-      <Modal visible={!!errorMessage} transparent animationType="fade" onRequestClose={() => setErrorMessage(null)}>
-        <View style={styles.errorOverlay}>
-          <View style={styles.errorCard}>
-            <Text style={styles.errorTitle}>เกิดข้อผิดพลาด</Text>
-            <Text style={styles.errorMessage}>{errorMessage}</Text>
-            <Pressable style={styles.closeButton} onPress={() => setErrorMessage(null)}>
-              <Text style={styles.closeButtonText}>ปิด</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-
-      <ColorPicker
-        visible={pickerTarget !== null}
-        title={pickerTarget === 'text' ? 'สีตัวอักษร' : 'สีพื้นหลัง'}
-        initialColor={pickerTarget === 'text' ? prefs?.textColor : prefs?.backgroundColor}
-        recent={prefs?.recentColors ?? []}
-        onClose={() => setPickerTarget(null)}
-        onSelect={handlePickColor}
-        onClear={handleClearColor}
-      />
+          {extras.biggestExpense && <View style={s.line}>
+            <Text style={s.body}>จ่ายสูงสุด</Text><Text style={s.body}>{extras.biggestExpense}</Text>
+          </View>}
+          {last && <View style={s.line}>
+            <Text style={s.body}>รายการล่าสุด{last.time ? ' · ' + last.time : ''}</Text><Text style={s.body}>{last.amount}</Text>
+          </View>}
+        </> : <Text style={s.hint}>ยังไม่มีข้อมูลการใช้จ่าย</Text>}
+      </View>}
     </ScrollView>
   );
 }
 
-function createStyles(scale: number) {
-  const font = (value: number) => Number((value * scale).toFixed(2));
-  const spacing = (value: number) => Math.round(value * scale);
-  const minActionWidth = Math.max(Math.round(140 * scale), 110);
-
-  return StyleSheet.create({
-    container: {
-      padding: spacing(24),
-      gap: spacing(24),
-      backgroundColor: '#f4f2ee',
-    },
-    headerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing(12),
-    },
-    heading: {
-      ...textFontStyle,
-      fontSize: font(20),
-      color: '#1f1f1f',
-    },
-    infoButton: {
-      backgroundColor: '#ffffff',
-      borderRadius: 999,
-      paddingHorizontal: spacing(12),
-      paddingVertical: spacing(6),
-      shadowColor: '#000000',
-      shadowOpacity: 0.08,
-      shadowOffset: { width: 0, height: 2 },
-      shadowRadius: 4,
-      elevation: 2,
-    },
-    infoButtonText: {
-      ...textFontStyle,
-      fontSize: font(16),
-    },
-    previewWrapper: {
-      alignItems: 'center',
-    },
-    section: {
-      backgroundColor: '#ffffff',
-      padding: spacing(20),
-      borderRadius: spacing(16),
-      shadowColor: '#000000',
-      shadowOpacity: 0.05,
-      shadowOffset: { width: 0, height: 4 },
-      shadowRadius: 12,
-      elevation: 2,
-      gap: spacing(12),
-    },
-    sectionTitle: {
-      ...textFontStyle,
-      fontSize: font(20),
-      color: '#1f1f1f',
-    },
-    sectionHint: {
-      ...textFontStyle,
-      fontSize: font(13),
-      color: '#6b6b6b',
-    },
-    input: {
-      ...textFontStyle,
-      backgroundColor: '#f3f3f3',
-      borderRadius: spacing(12),
-      paddingHorizontal: spacing(16),
-      paddingVertical: spacing(12),
-      fontSize: font(16),
-      color: '#1f1f1f',
-    },
-    button: {
-      backgroundColor: '#1f1f1f',
-      borderRadius: spacing(12),
-      paddingVertical: spacing(12),
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    buttonText: {
-      ...textFontStyle,
-      color: '#ffffff',
-      fontSize: font(16),
-    },
-    logoutButton: {
-      marginTop: spacing(12),
-      backgroundColor: '#fee2e2',
-      borderWidth: 1,
-      borderColor: '#fecaca',
-    },
-    logoutButtonText: {
-      ...textFontStyle,
-      color: '#b91c1c',
-      fontSize: font(14),
-    },
-    secondaryButton: {
-      backgroundColor: '#f1efe7',
-      paddingHorizontal: spacing(16),
-      minWidth: minActionWidth,
-    },
-    secondaryButtonText: {
-      ...textFontStyle,
-      color: '#1f1f1f',
-      fontSize: font(14),
-    },
-    rowBetween: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-    },
-    fieldLabel: {
-      ...textFontStyle,
-      fontSize: font(14),
-      color: '#1f1f1f',
-      marginTop: spacing(4),
-    },
-    swatchRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing(10),
-    },
-    swatch: {
-      width: spacing(34),
-      height: spacing(34),
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: '#e2ddd0',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    swatchAuto: {
-      backgroundColor: '#f1efe7',
-    },
-    swatchAutoText: {
-      ...textFontStyle,
-      fontSize: font(10),
-      color: '#6b6b6b',
-    },
-    swatchSelected: {
-      borderWidth: 3,
-      borderColor: '#1f1f1f',
-    },
-    segRow: {
-      flexDirection: 'row',
-      gap: spacing(8),
-    },
-    segButton: {
-      flex: 1,
-      backgroundColor: '#f1efe7',
-      borderRadius: spacing(10),
-      paddingVertical: spacing(10),
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    segButtonActive: {
-      backgroundColor: '#1f1f1f',
-    },
-    segButtonText: {
-      ...textFontStyle,
-      fontSize: font(14),
-      color: '#1f1f1f',
-    },
-    segButtonTextActive: {
-      ...textFontStyle,
-      fontSize: font(14),
-      color: '#ffffff',
-    },
-    extrasRow: {
-      marginTop: spacing(8),
-      gap: spacing(12),
-    },
-    extrasLabelWrap: {
-      flex: 1,
-    },
-    customColorBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing(12),
-      backgroundColor: '#f1efe7',
-      borderRadius: spacing(12),
-      paddingHorizontal: spacing(14),
-      paddingVertical: spacing(11),
-    },
-    customColorChip: {
-      width: spacing(26),
-      height: spacing(26),
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: '#e2ddd0',
-    },
-    customColorText: {
-      ...textFontStyle,
-      fontSize: font(14),
-      color: '#1f1f1f',
-    },
-    statChipRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing(8),
-    },
-    statChip: {
-      backgroundColor: '#f1efe7',
-      borderRadius: 999,
-      paddingHorizontal: spacing(14),
-      paddingVertical: spacing(8),
-    },
-    statChipActive: {
-      backgroundColor: '#1f1f1f',
-    },
-    statChipText: {
-      ...textFontStyle,
-      fontSize: font(13),
-      color: '#1f1f1f',
-    },
-    statChipTextActive: {
-      ...textFontStyle,
-      fontSize: font(13),
-      color: '#ffffff',
-    },
-    galleryItem: {
-      gap: spacing(4),
-      marginTop: spacing(8),
-    },
-    galleryPreview: {
-      alignItems: 'center',
-      marginBottom: spacing(4),
-    },
-    galleryName: {
-      ...textFontStyle,
-      fontSize: font(15),
-      color: '#1f1f1f',
-    },
-    disclaimer: {
-      ...textFontStyle,
-      fontSize: font(12),
-      color: '#9a9384',
-      textAlign: 'center',
-      marginBottom: spacing(8),
-    },
-    logHeaderActions: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing(8),
-    },
-    copyButton: {
-      backgroundColor: '#e7e0cf',
-    },
-    loadingIndicator: {
-      marginTop: spacing(12),
-    },
-    logContainer: {
-      flex: 1,
-      backgroundColor: '#f4f2ee',
-      paddingHorizontal: spacing(20),
-      paddingTop: spacing(60),
-      paddingBottom: spacing(20),
-    },
-    logHeader: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      marginBottom: spacing(16),
-    },
-    logTitle: {
-      ...textFontStyle,
-      fontSize: font(20),
-      color: '#1f1f1f',
-    },
-    closeButton: {
-      paddingHorizontal: spacing(16),
-      paddingVertical: spacing(8),
-      backgroundColor: '#1f1f1f',
-      borderRadius: spacing(12),
-    },
-    closeButtonText: {
-      ...textFontStyle,
-      color: '#ffffff',
-      fontSize: font(14),
-    },
-    logScroll: {
-      flex: 1,
-      borderRadius: spacing(16),
-      backgroundColor: '#ffffff',
-    },
-    logContent: {
-      padding: spacing(16),
-      gap: spacing(12),
-    },
-    logEntry: {
-      ...textFontStyle,
-      fontSize: font(14),
-      color: '#1f1f1f',
-    },
-    logEmpty: {
-      ...textFontStyle,
-      fontSize: font(14),
-      color: '#6b6b6b',
-      textAlign: 'center',
-      marginTop: spacing(24),
-    },
-    footer: {
-      alignItems: 'center',
-      gap: spacing(6),
-    },
-    footerText: {
-      ...textFontStyle,
-      fontSize: font(12),
-      color: '#6b6b6b',
-    },
-    footerLink: {
-      ...textFontStyle,
-      fontSize: font(14),
-      color: '#2563eb',
-    },
-    errorOverlay: {
-      flex: 1,
-      backgroundColor: 'rgba(15, 23, 42, 0.45)',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: spacing(24),
-    },
-    errorCard: {
-      width: '100%',
-      maxWidth: 420,
-      backgroundColor: '#ffffff',
-      borderRadius: spacing(16),
-      padding: spacing(24),
-      gap: spacing(16),
-      shadowColor: '#0f172a',
-      shadowOpacity: 0.12,
-      shadowOffset: { width: 0, height: 8 },
-      shadowRadius: 24,
-      elevation: 8,
-    },
-    errorTitle: {
-      ...textFontStyle,
-      fontSize: font(18),
-      color: '#dc2626',
-    },
-    errorMessage: {
-      ...textFontStyle,
-      fontSize: font(16),
-      color: '#1f1f1f',
-      lineHeight: font(22),
-    },
-  });
+function Account({ model, navigate, show }: {
+  model: Canteen; navigate: (tab: Tab) => void; show: (sheet: Sheet) => void;
+}) {
+  const { username, sync, busy, setError } = model;
+  const [user, setUser] = useState(username);
+  const [password, setPassword] = useState('');
+  const [reveal, setReveal] = useState(false);
+  const passwordField = useRef<TextInput>(null);
+  const submit = async () => {
+    if (Platform.OS === 'web') return setError('เข้าสู่ระบบได้ในแอป Android');
+    if (!user.trim() || !password) return setError('กรอกชื่อผู้ใช้และรหัสผ่านให้ครบ');
+    if (await sync('login', user, password)) {
+      setPassword('');
+      navigate('home');
+    }
+  };
+  const confirmLogout = () => Alert.alert('ออกจากระบบ?', 'ลบบัญชี ข้อมูลยอดเงิน และการตั้งค่าวิดเจ็ตในเครื่องนี้', [
+    { text: 'ยกเลิก', style: 'cancel' },
+    { text: 'ออกจากระบบ', style: 'destructive', onPress: async () => {
+      if (await sync('logout')) navigate('home');
+    } },
+  ]);
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.flex}>
+      <ScrollView contentContainerStyle={[s.grow, !username && s.sage]} keyboardShouldPersistTaps="handled">
+        {!username && <View style={s.school}><Image source={artwork} style={s.illustration} resizeMode="contain" /></View>}
+        <View style={s.form}>
+          <Text style={s.thaiHeading}>{username ? 'บัญชีโรงอาหาร' : 'เข้าสู่ระบบโรงอาหาร'}</Text>
+          <Text style={s.hint}>{username ? 'กรอกรหัสผ่านอีกครั้งเพื่ออัปเดตหรือเปลี่ยนบัญชี' : 'ใช้บัญชีเดียวกับเว็บไซต์โรงอาหารยุพราชวิทยาลัย'}</Text>
+          <View style={s.input}>
+            <Feather name="user" color={c.muted} size={20} />
+            <TextInput style={s.field} placeholderTextColor={c.muted} placeholder="ชื่อผู้ใช้" accessibilityLabel="ชื่อผู้ใช้"
+              value={user} autoCapitalize="none" autoCorrect={false} autoComplete="username" returnKeyType="next"
+              editable={!busy} onChangeText={setUser} onSubmitEditing={() => passwordField.current?.focus()} />
+          </View>
+          <View style={s.input}>
+            <Feather name="lock" color={c.muted} size={19} />
+            <TextInput style={s.field} ref={passwordField} placeholderTextColor={c.muted} placeholder="รหัสผ่าน"
+              accessibilityLabel="รหัสผ่าน" secureTextEntry={!reveal} value={password} onChangeText={setPassword}
+              autoCapitalize="none" autoComplete="current-password" editable={!busy} onSubmitEditing={submit} returnKeyType="go" />
+            <Pressable accessibilityRole="button" accessibilityLabel={reveal ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
+              style={s.eye} onPress={() => setReveal(v => !v)}>
+              <Feather name={reveal ? 'eye-off' : 'eye'} size={20} color={c.paper} />
+            </Pressable>
+          </View>
+          <Pressable accessibilityRole="button" disabled={!!busy} onPress={submit}
+            style={({ pressed }) => [s.primary, pressed && s.pressed]}>
+            {busy === 'login' ? <ActivityIndicator color={c.ink} /> : <>
+              <Text style={s.label}>{username ? 'บันทึกบัญชี' : 'เข้าสู่ระบบ'}</Text>
+              <Feather name="arrow-right" color={c.ink} size={22} />
+            </>}
+          </Pressable>
+          <Text style={[s.hint, s.center]}>แอปบันทึกรหัสผ่านไว้ในเครื่องเพื่ออัปเดตยอดเงิน</Text>
+          {!username && <Pressable style={s.link} accessibilityRole="button" onPress={() => navigate('editor')}>
+            <Feather name="grid" size={17} color={c.cyan} /><Text style={s.linkText}>ลองแต่งวิดเจ็ตก่อนเข้าสู่ระบบ</Text>
+          </Pressable>}
+          {username && <>
+            <Pressable accessibilityRole="button" onPress={() => show('log')} style={s.listButton}>
+              <Text style={s.body}>บันทึกการทำงาน</Text><Feather name="terminal" color={c.muted} size={20} />
+            </Pressable>
+            <Pressable accessibilityRole="button" disabled={!!busy} onPress={confirmLogout} style={s.listButton}>
+              <Text style={s.warn}>ออกจากระบบ</Text><Feather name="log-out" color="#FF998D" size={20} />
+            </Pressable>
+          </>}
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
 }
+
+function Support({ model, sheet, close, show }: {
+  model: Canteen; sheet: Sheet; close: () => void; show: (sheet: Sheet) => void;
+}) {
+  async function copy() {
+    try {
+      const html = await loadDebugHtml();
+      if (!html) return model.log('ยังไม่มีข้อมูล กรุณาอัปเดตยอดเงินก่อน');
+      await Clipboard.setStringAsync(html);
+      model.log('คัดลอก HTML แล้ว');
+    } catch { model.log('คัดลอก HTML ไม่สำเร็จ'); }
+  }
+  const confirmCopy = () => Alert.alert('คัดลอก HTML?', 'ข้อมูลจากเว็บไซต์อาจมีรายละเอียดบัญชีและรายการใช้จ่าย โปรดตรวจสอบก่อนส่งต่อ', [
+    { text: 'ยกเลิก', style: 'cancel' }, { text: 'คัดลอก', onPress: copy },
+  ]);
+  return <Modal visible animationType="slide" onRequestClose={close}>
+    <SafeAreaView style={[s.flex, s.dark]}>
+      <View style={s.shell}>
+        <View style={s.header}>
+          <Text style={s.thaiHeading}>{sheet === 'log' ? 'บันทึกการทำงาน' : 'วิธีเพิ่มวิดเจ็ต'}</Text>
+          <Circle icon="x" label="ปิด" onPress={close} />
+        </View>
+        <ScrollView contentContainerStyle={s.page}>
+          {sheet === 'log' ? <>
+            <Pressable onPress={confirmCopy} style={s.primary} accessibilityRole="button">
+              <Text style={s.label}>คัดลอก HTML</Text><Feather name="copy" size={18} />
+            </Pressable>
+            {!model.logs.length && <Text style={s.hint}>ยังไม่มีบันทึกในรอบนี้</Text>}
+            {model.logs.map((entry, i) => <Text selectable key={i} style={s.hint}>{entry}</Text>)}
+          </> : <>
+            {['เข้าสู่ระบบด้วยบัญชีโรงอาหารของโรงเรียน', 'แตะพื้นที่ว่างบนหน้าจอหลัก Android ค้างไว้ แล้วเลือก “วิดเจ็ต”', 'ค้นหา YRC Canteen แล้วลากขนาดที่ชอบไปวางบนหน้าจอ', 'กลับมาที่เมนูวิดเจ็ตในแอปเพื่อเปลี่ยนสี ตัวอักษร และข้อมูลที่แสดง'].map((item, i) =>
+              <View key={item} style={s.step}>
+                <Text style={s.number}>0{i + 1}</Text><Text style={[s.body, s.flex]}>{item}</Text>
+              </View>)}
+            <Text style={s.body}>แตะยอดเงินเพื่อเปิดแอป หรือแตะลูกศรวงกลมเพื่อดึงยอดล่าสุด</Text>
+            <Text style={s.hint}>แอปนี้อาศัยข้อมูลจากเว็บไซต์โรงอาหาร หากเว็บไซต์ของโรงเรียนเปลี่ยนแปลงหรือปิดปรับปรุง อาจอัปเดตยอดเงินไม่ได้ชั่วคราว</Text>
+            <Pressable style={s.listButton} accessibilityRole="button" onPress={() => show('log')}>
+              <Text style={s.body}>บันทึกการทำงาน</Text><Feather name="terminal" color={c.muted} size={20} />
+            </Pressable>
+            <View style={s.pair}>
+              <Text accessibilityRole="link" onPress={() => Linking.openURL('https://www.instagram.com/trophoston/')} style={s.linkText}>@trophoston</Text>
+              <Text accessibilityRole="link" onPress={() => Linking.openURL('https://github.com/Trophoston/yrc-canteen-android')} style={s.linkText}>GitHub ↗</Text>
+            </View>
+          </>}
+        </ScrollView>
+      </View>
+    </SafeAreaView>
+  </Modal>;
+}
+
+export default function Index() {
+  const model = useCanteen();
+  const [tab, setTab] = useState<Tab>('home');
+  const [sheet, show] = useState<Sheet | null>(null);
+  const welcome = !model.username && tab === 'home';
+  const { setError } = model;
+  const navigate = (next: Tab) => { setError(''); setTab(next); };
+  useEffect(() => {
+    if (tab === 'home') return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      setError('');
+      setTab('home');
+      return true;
+    });
+    return () => back.remove();
+  }, [tab, setError]);
+
+  if (model.busy === 'loading') return <View style={[s.flex, s.dark, s.loading]}><ActivityIndicator color={c.cyan} /></View>;
+  return (
+    <SafeAreaView style={[s.flex, s.dark]}>
+      <StatusBar style="light" />
+      <View style={s.shell}>
+        <View style={[s.header, welcome && s.sage]}>
+          <View style={s.brand}>
+            {tab === 'home' ? <Image source={bowl} style={s.logo} /> :
+              <Circle icon="arrow-left" label="กลับหน้าหลัก" onPress={() => navigate('home')} />}
+            <Text adjustsFontSizeToFit numberOfLines={1} style={[s.heading, welcome && s.blackHeading]}>{tabs.find(t => t.id === tab)?.title}</Text>
+          </View>
+          <Circle icon="help-circle" label="วิธีเพิ่มวิดเจ็ต" onPress={() => show('guide')} />
+        </View>
+        {!!model.error && <Pressable accessibilityRole="button" accessibilityLabel={model.error + ' ปิด'}
+          style={s.notice} onPress={() => setError('')}>
+          <Text style={[s.meta, s.flex]} accessibilityLiveRegion="assertive">{model.error}</Text><Feather name="x" size={20} />
+        </Pressable>}
+        {tab === 'editor' ? <WidgetEditor state={model.state} prefs={model.prefs} onChange={model.change}
+          refreshing={model.busy === 'refresh'} onRefresh={() => model.sync('refresh')} /> :
+          tab === 'account' || welcome ? <Account key={model.username} model={model} navigate={navigate} show={show} /> :
+            <Balance model={model} navigate={navigate} />}
+        {!!model.username && <View style={s.nav}>
+          {tabs.map(({ id, icon, name }) => (
+            <Pressable accessibilityRole="tab" key={id} accessibilityState={{ selected: id === tab }}
+              onPress={() => navigate(id)} style={[s.tab, id === tab && s.active]}>
+              <Feather name={icon} size={18} color={id === tab ? c.ink : c.muted} />
+              <Text style={[s.tabText, id === tab && s.selected]}>{name}</Text>
+            </Pressable>
+          ))}
+        </View>}
+        {sheet && <Support model={model} sheet={sheet} show={show} close={() => show(null)} />}
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const s = StyleSheet.create({
+  flex: { flex: 1 },
+  grow: { flexGrow: 1 },
+  shell: { width: '100%', maxWidth: 500, flex: 1, alignSelf: 'center' },
+  loading: { justifyContent: 'center' },
+  dark: { backgroundColor: c.ink },
+  sage: { backgroundColor: c.sage },
+  pressed: { opacity: 0.78 },
+  center: { textAlign: 'center' },
+  header: { paddingHorizontal: 18, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  brand: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 11 },
+  logo: { width: 44, height: 44 },
+  circle: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: c.paper },
+  heading: { fontFamily: f.display, fontSize: 29, lineHeight: 37, color: c.paper, flexShrink: 1 },
+  thaiHeading: { fontFamily: f.bold, fontSize: 25, color: c.paper, flexShrink: 1 },
+  blackHeading: { fontFamily: f.display, fontSize: 31, lineHeight: 36, color: c.ink },
+  body: { fontFamily: f.body, fontSize: 16, lineHeight: 24, color: c.paper },
+  hint: { fontFamily: f.body, fontSize: 14, lineHeight: 21, color: c.muted },
+  label: { fontFamily: f.bold, fontSize: 17, color: c.ink },
+  meta: { fontFamily: f.body, fontSize: 14, lineHeight: 21, color: c.ink },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
+  page: { padding: 14, paddingTop: 6, paddingBottom: 22, gap: 12 },
+  owner: { fontFamily: f.body, fontSize: 17, color: c.paper, paddingHorizontal: 7 },
+  balance: { paddingHorizontal: 20, paddingVertical: 15, backgroundColor: c.coral, borderRadius: 32, gap: 2 },
+  amount: { fontFamily: f.bold, letterSpacing: -1.6, color: c.ink, includeFontPadding: false },
+  message: { fontFamily: f.bold, fontSize: 26, color: c.ink, marginVertical: 8 },
+  fixAccount: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
+  customize: { backgroundColor: c.sage, borderRadius: 30, padding: 19, paddingBottom: 8 },
+  homeArt: { width: '76%', aspectRatio: 2, alignSelf: 'center', marginTop: 1 },
+  summary: { backgroundColor: c.panel, padding: 15, borderRadius: 28, gap: 8 },
+  pair: { flexDirection: 'row', gap: 8, justifyContent: 'space-between' },
+  stat: { flex: 1, borderRadius: 18, padding: 12 },
+  value: { fontFamily: f.bold, fontSize: 26, color: c.ink },
+  line: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', paddingHorizontal: 4 },
+  school: { width: '96%', aspectRatio: 2, alignSelf: 'center', marginVertical: 16 },
+  illustration: { width: '100%', height: '100%' },
+  form: { flexGrow: 1, padding: 22, gap: 13, backgroundColor: c.ink, borderTopLeftRadius: 35, borderTopRightRadius: 35 },
+  input: { backgroundColor: c.panel, paddingLeft: 18, borderRadius: 28, alignItems: 'center', flexDirection: 'row', gap: 12 },
+  field: { fontFamily: f.body, flex: 1, color: c.paper, fontSize: 17, paddingVertical: 12, paddingRight: 8, minHeight: 56 },
+  eye: { height: 52, width: 52, alignItems: 'center', justifyContent: 'center' },
+  primary: { backgroundColor: c.yellow, borderRadius: 30, flexDirection: 'row', gap: 12, minHeight: 56,
+    alignItems: 'center', justifyContent: 'center', padding: 12 },
+  link: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', minHeight: 48, gap: 8 },
+  linkText: { fontFamily: f.bold, fontSize: 15, color: c.cyan },
+  listButton: { minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    backgroundColor: c.panel, borderRadius: 18, paddingHorizontal: 18 },
+  warn: { fontFamily: f.bold, fontSize: 16, color: '#FF998D' },
+  step: { padding: 16, backgroundColor: c.panel, flexDirection: 'row', gap: 16, alignItems: 'center', borderRadius: 22 },
+  number: { fontFamily: f.display, fontSize: 34, color: c.yellow },
+  notice: { flexDirection: 'row', gap: 10, alignItems: 'center', paddingHorizontal: 20, paddingVertical: 10, backgroundColor: c.yellow },
+  nav: { padding: 10, gap: 5, flexDirection: 'row', backgroundColor: c.ink },
+  tab: { minHeight: 48, paddingVertical: 6, flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
+    justifyContent: 'center', gap: 7, borderRadius: 18 },
+  active: { backgroundColor: c.cyan },
+  tabText: { fontFamily: f.body, fontSize: 14, color: c.muted },
+  selected: { color: c.ink, fontFamily: f.bold },
+});
