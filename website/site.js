@@ -1,4 +1,4 @@
-/* global mascotSvg */
+/* global mascotSvg, LUNCH_LINES, TOP_UP_LINES, MENU_CATEGORIES, filterMenu, drawMenu */
 (() => {
   const $ = id => document.getElementById(id);
   const root = document.documentElement;
@@ -7,7 +7,7 @@
   const swatches = [...controls.querySelectorAll('[data-color]')];
   const sizes = [...$('sizes').querySelectorAll('button')];
   const system = matchMedia('(prefers-color-scheme: dark)');
-  let time = '12:30';
+  let lunchIndex = 0;
   let manual = false;
 
   function theme(dark) {
@@ -112,7 +112,7 @@
       ], { duration: 700 + Math.random() * 300, easing: 'cubic-bezier(.16,1,.3,1)' }).onfinish = () => dot.remove();
     }
   }
-  for (const link of document.querySelectorAll('.download, .version')) {
+  for (const link of document.querySelectorAll('a.download, a.version')) {
     let timers = [];
     link.addEventListener('click', event => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
@@ -148,6 +148,7 @@
 
   // Scroll reveals, staggered within each group.
   const groups = [
+    ['.preview-header'], ['.feature-grid > section'],
     ['.section-title'], ['.steps li'], ['.alternatives-heading'], ['.quick-link'],
     ['#faq > h2'], ['#faq details'], ['#versions > h2'], ['#versions details'], ['.footer-brand, .footer-col, .disclaimer'],
   ];
@@ -240,32 +241,44 @@
     counter = requestAnimationFrame(step);
   }
 
+  function renderPhrase() {
+    const phrases = Number($('range').value) < 25 ? TOP_UP_LINES : LUNCH_LINES;
+    const text = $('lunch').hidden ? '' : phrases[lunchIndex % phrases.length];
+    if ($('lunch-line').textContent !== text) $('lunch-line').textContent = text;
+  }
+
   function render() {
     const value = Number($('range').value);
     const size = widget.dataset.size;
     const spent = $('spent').checked;
     const extras = $('extras').checked;
+    const showPhrase = !extras && $('phrases').checked && size !== '2x1';
     const big = size === '4x3';
-    const small = size === '2x2';
     const balance = '฿' + value.toFixed(2);
     countTo(value);
     $('amount').value = '฿' + value;
     $('range').setAttribute('aria-valuetext', value + ' บาท');
-    $('pet').hidden = !$('buddy').checked;
+    $('pet').hidden = !$('buddy').checked || (showPhrase && size === '2x2');
     $('pet').innerHTML = mascotSvg(balance, spent);
     $('today').textContent = spent ? '฿65.00' : '฿0.00';
     $('last').parentElement.hidden = !spent;
     widget.querySelector('.stats').hidden = !extras;
     widget.classList.toggle('compact', size.endsWith('x1'));
-    $('updated').textContent = 'อัปเดต ' + time;
-    $('detail').textContent = extras && !big ? 'ใช้วันนี้ ' + $('today').textContent :
-      small ? $('updated').textContent : 'นักเรียนตัวอย่าง';
+    widget.classList.toggle('plain', !extras && !showPhrase);
+    $('detail').hidden = !extras || big;
+    $('detail').textContent = 'ใช้วันนี้ ' + $('today').textContent;
+    $('lunch').hidden = !showPhrase;
+    renderPhrase();
     for (const button of sizes) button.setAttribute('aria-pressed', String(button.dataset.size === size));
   }
 
   for (const button of sizes) button.onclick = () => {
     widget.dataset.size = button.dataset.size;
     render();
+  };
+  $('lunch').onclick = () => {
+    lunchIndex++;
+    renderPhrase();
   };
   for (const button of swatches) {
     button.style.background = button.dataset.color;
@@ -285,14 +298,13 @@
     $('reload').classList.add('spin');
     $('balance').classList.add('tick');
     setTimeout(() => { $('reload').classList.remove('spin'); $('balance').classList.remove('tick'); }, 650);
-    time = new Date().toLocaleTimeString('th-TH', { hour:'2-digit', minute:'2-digit', hour12:false });
     $('range').value = Number($('range').value) >= 200 ? '45' : '535';
     render();
     $('feedback').textContent = 'อัปเดตตัวอย่างแล้ว ' + $('amount').value;
   };
   $('reset').onclick = () => {
     controls.reset();
-    time = '12:30';
+    lunchIndex = 0;
     widget.dataset.size = '4x3';
     pick('#ff6957');
     render();
@@ -300,4 +312,132 @@
   };
   render();
   pick('#ff6957');
+
+  // These controls only illustrate the app policy. The site never requests
+  // notification permission and doesn't receive any account data.
+  $('all-alerts').prepend(...[...$('recent-alerts').children].map(item => item.cloneNode(true)));
+  $('open-inbox').onclick = () => {
+    $('alert-history').showModal();
+    $('open-inbox').classList.add('read');
+  };
+  $('close-inbox').onclick = () => $('alert-history').close();
+  function showSchedule() {
+    const enabled = $('notify-demo').checked;
+    const start = $('notify-start').value;
+    const end = $('notify-end').value;
+    const interval = Number($('sync-interval').value);
+    $('notify-start').disabled = $('notify-end').disabled = !enabled;
+    $('notify-note').textContent = !enabled ? 'ปิดการแจ้งเตือนแล้ว'
+      : !start || !end ? 'เลือกเวลาเริ่มและสิ้นสุด'
+      : start === end ? 'ตั้งเวลาเท่ากันเพื่อรับแจ้งเตือนทั้งวัน'
+      : 'แจ้งเตือน ' + start + '–' + end + (end < start ? ' ข้ามวัน' : '') + ' นอกช่วงนี้ดูย้อนหลังได้ที่กระดิ่ง';
+    $('sync-note').textContent = interval === 0 ? 'ปิดการเช็กเบื้องหลังแล้ว'
+      : 'เช็กเบื้องหลัง 07:00–16:00 น. เวลาไทย ' + (interval < 15
+        ? 'Android อาจเว้นช่วงนานกว่า ' + interval + ' นาที'
+        : 'Android อาจเลื่อนรอบได้');
+  }
+  document.querySelector('.alert-demo').addEventListener('input', showSchedule);
+  showSchedule();
+
+  const picker = $('dish-picker');
+  const categories = new Set();
+  let names = [];
+  let previousName;
+  let pool;
+  let drawTimer;
+
+  function updatePool() {
+    clearTimeout(drawTimer);
+    $('draw').removeAttribute('aria-disabled');
+    document.querySelector('.menu-demo').classList.remove('drawing', 'drawn');
+    pool = filterMenu([...categories], names);
+    $('choose-dishes').querySelector('span').textContent = names.length ? 'เลือกไว้ ' + names.length + ' เมนู' : 'เลือกเมนูเอง';
+    $('pool-count').textContent = 'สุ่มจาก ' + pool.length + ' เมนู';
+    $('dish').textContent = 'ให้ชามนี้ช่วยเลือกสิ';
+    $('draw').querySelector('span').textContent = 'สุ่มเลย';
+    for (const button of $('categories').children) {
+      const value = button.value;
+      button.setAttribute('aria-pressed', String(value ? categories.has(value) : !categories.size));
+    }
+  }
+
+  for (const category of ['', ...MENU_CATEGORIES]) {
+    const button = document.createElement('button');
+    button.textContent = category || 'ทุกหมวด';
+    button.value = category;
+    button.onclick = () => {
+      if (!category) categories.clear();
+      else if (categories.has(category)) categories.delete(category);
+      else categories.add(category);
+      if (names.length) names = filterMenu([...categories], names).map(item => item.name);
+      updatePool();
+    };
+    $('categories').append(button);
+  }
+  updatePool();
+
+  const selectedNames = () => [...$('dishes').querySelectorAll(':checked')].map(box => box.value);
+  function updatePicker() {
+    const count = selectedNames().length;
+    $('clear-dishes').disabled = !count;
+    $('apply-dishes').textContent = count ? 'ใช้ ' + count + ' เมนู' : 'ใช้ทั้งหมดในหมวด';
+  }
+  $('choose-dishes').onclick = () => {
+    $('dish-search').value = '';
+    $('no-dishes').hidden = true;
+    const rows = filterMenu([...categories]).map(({ name, category }) => {
+      const label = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = name;
+      box.checked = names.includes(name);
+      const group = document.createElement('small');
+      group.textContent = category;
+      label.append(box, name, group);
+      return label;
+    });
+    $('dishes').replaceChildren(...rows);
+    $('dishes').scrollTop = 0;
+    updatePicker();
+    picker.showModal();
+  };
+  $('dish-search').oninput = event => {
+    const term = event.target.value.trim();
+    for (const label of $('dishes').children) {
+      label.hidden = !label.querySelector('input').value.includes(term);
+    }
+    $('no-dishes').hidden = !!$('dishes').querySelector('label:not([hidden])');
+  };
+  $('dishes').onchange = updatePicker;
+  $('clear-dishes').onclick = () => {
+    for (const box of $('dishes').querySelectorAll(':checked')) box.checked = false;
+    updatePicker();
+  };
+  $('close-picker').onclick = () => picker.close();
+  $('apply-dishes').onclick = () => {
+    names = selectedNames();
+    updatePool();
+    picker.close();
+  };
+
+  $('draw').onclick = () => {
+    if ($('draw').hasAttribute('aria-disabled')) return;
+    const choice = drawMenu(pool, previousName);
+    const demo = document.querySelector('.menu-demo');
+    demo.classList.remove('drawn');
+    const revealDish = () => {
+      previousName = choice.name;
+      $('dish').textContent = previousName;
+      $('draw').querySelector('span').textContent = 'สุ่มอีกที';
+      $('draw').removeAttribute('aria-disabled');
+      demo.classList.remove('drawing');
+      demo.classList.add('drawn');
+      burst(demo.querySelector('img'));
+    };
+    if (calm()) return revealDish();
+    $('draw').setAttribute('aria-disabled', 'true');
+    $('draw').querySelector('span').textContent = 'กำลังสุ่ม…';
+    demo.classList.add('drawing');
+    drawTimer = setTimeout(revealDish, 620);
+  };
 })();

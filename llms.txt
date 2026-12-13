@@ -5,12 +5,21 @@
 ## Key facts
 
 - Purpose: เช็คยอดบัตรโรงอาหารยุพราช (check the Yupparaj canteen card balance) from the Android home screen, without opening the school website.
-- Platform: Android only (APK, current version V5, 79.3 MB). Free and open source.
+- Platform: Android only (APK, V6 Beta, 88.2 MB). Free and open source.
 - Login: the same username and password as the school canteen website (canteen.yupparaj.ac.th).
 - Privacy: credentials are stored encrypted on the device and sent only to yupparaj.ac.th. No other server is involved.
-- Widget sizes: 2×1, 4×1, 2×2, 4×2, 4×3.
+- Widget sizes: 2×1, 4×1, 2×2, 4×2, 4×3, 3×4.
 - iPhone users: use the separate Scriptable widget by Boatkungg (https://github.com/Boatkungg/YRC-Canteen-Widget), or the school canteen website.
 - Without any app: log in at https://canteen.yupparaj.ac.th/login.
+
+## V6 Beta
+
+V6 Beta installs alongside V5. Sign in and add widgets from YRC Canteen Beta. The [interactive preview](https://trophoston.github.io/yrc-canteen-android/#preview) uses sample balances and runs the lunch picker locally.
+
+- Draw a meal from 100 ideas, filtered by category or individual dishes. Actual availability varies by stall.
+- The home bell opens notification history. Spending, top-ups, low-balance alerts and notification hours are configurable.
+- The app asks for notification permission at first launch. Use the profile switch to turn alerts on or off and sign out to change accounts.
+- While the app is open, the balance refreshes every 60 seconds. Background checks run during 07:00–16:00 Bangkok time. Choose 1, 5, 15, 30, 60 or 120 minutes, or turn them off. Android may delay checks, particularly at 1 and 5 minutes.
 
 ## How to set it up
 
@@ -22,6 +31,7 @@
 ## Links
 
 - Landing page: https://trophoston.github.io/yrc-canteen-android/
+- Download V6 Beta https://trophoston.github.io/yrc-canteen-android/download_file/current_version/YRC-Canteen-V6-beta.apk
 - Download (V5): https://trophoston.github.io/yrc-canteen-android/download_file/current_version/YRC_Canteen_installer_V_V.apk
 - Source code: https://github.com/Trophoston/yrc-canteen-android
 - Contact: https://www.instagram.com/trophoston/

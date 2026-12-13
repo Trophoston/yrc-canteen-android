@@ -1,5 +1,6 @@
 import { mascotSvg } from '@/assets/mascot';
-import { WIDGET_REFRESH_ACTION } from '@/src/canteen/service';
+import { LUNCH_LINES, TOP_UP_LINES } from '@/assets/lunch-lines';
+import { toSatang } from '@/src/canteen/money';
 import type {
   WidgetExtras,
   WidgetState,
@@ -9,7 +10,8 @@ import type {
 import React from 'react';
 import { FlexWidget, SvgWidget, TextWidget, type HexColor } from 'react-native-android-widget';
 
-export const REFRESH_CLICK_ACTION = WIDGET_REFRESH_ACTION;
+export const REFRESH_CLICK_ACTION = 'canteen.widget.refresh';
+export const NEXT_LUNCH = 'canteen.widget.lunch';
 const OPEN_APP_ACTION = 'OPEN_APP';
 
 const INK = '#242323';
@@ -75,23 +77,16 @@ function statValue(key: WidgetStatKey, extras?: WidgetExtras | null): string | n
       return extras.transactionCount ? `${extras.transactionCount} ครั้ง` : null;
     case 'biggest':
       return extras.biggestExpense;
-    case 'last': {
-      const transaction = extras.lastTransaction;
-      if (!transaction) return null;
-      return transaction.time ? `${transaction.amount} · ${transaction.time}` : transaction.amount;
-    }
+    case 'last':
+      return extras.lastTransaction?.amount ?? null;
   }
 }
 
-function formatUpdated(timestamp: number | null): string {
-  if (!timestamp) return 'ยังไม่ได้อัปเดต';
-  const date = new Date(timestamp);
-  const two = (n: number) => String(n).padStart(2, '0');
-  const time = `${two(date.getHours())}:${two(date.getMinutes())}`;
-  return date.toDateString() === new Date().toDateString()
-    ? `อัปเดต ${time}`
-    : `${two(date.getDate())}/${two(date.getMonth() + 1)} · ${time}`;
-}
+const shuffleIcon = `<svg viewBox="0 0 24 24" width="24" height="24" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="12" cy="12" r="12" fill="${GOLD}"/>
+  <path d="M5 8h2c4 0 5 8 9 8h2m-2-2 2 2-2 2M5 16h2c1 0 2-.6 3-2m3-4c1-1.5 2-2 3-2h2m-2-2 2 2-2 2"
+    fill="none" stroke="${INK}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`;
 
 function refreshSvg(color: HexColor): string {
   return `<svg viewBox="0 0 24 24" width="24" height="24" xmlns="http://www.w3.org/2000/svg">
@@ -99,13 +94,52 @@ function refreshSvg(color: HexColor): string {
   </svg>`;
 }
 
+function statIcon(key: WidgetStatKey) {
+  const paths: Record<WidgetStatKey, string> = {
+    today: 'M7 7l10 10m-10 0h10V7',
+    last: 'M12 5a7 7 0 1 0 .01 0M12 8v4l3 2',
+    count: 'M10 5L7 19M17 5l-3 14M6 9h13M5 15h13',
+    biggest: 'M5 17h14M7 13v-2m5 2V8m5 5V5',
+    income: 'M12 5v14M5 12h14',
+  };
+  return `<svg viewBox="0 0 24 24" width="24" height="24" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="12" cy="12" r="12" fill="${key === 'last' || key === 'count' ? '#BEF3FA' : GOLD}"/>
+    <path d="${paths[key]}" fill="none" stroke="${INK}" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"/>
+  </svg>`;
+}
+
+/** Use actual launcher bounds for both resized instances and the in-app simulator. */
+export function getWidgetLayout(state: WidgetState, width: number, height: number, rows?: number, cols?: number) {
+  const short = height < 108 || (rows === 1 && height < 185);
+  const wide = width >= 245 && cols !== 2;
+  const allowDetails = !short && (rows === undefined || rows >= 3);
+  const portrait = allowDetails && width >= 175 && height >= 225 &&
+    (cols && rows ? rows > cols : height >= width * 1.05);
+  const statCapacity: 0 | 1 | 2 = portrait || (allowDetails && wide && height >= 180)
+    ? 2
+    : !short || (width >= 300 && height >= 60) ? 1 : 0;
+  // Avoid calling yesterday's spending "today" if Android skipped a scheduled refresh.
+  const current = !!state.lastUpdatedAt && new Date(state.lastUpdatedAt).toDateString() === new Date().toDateString();
+  const stats = state.status === 'ready' && state.balance && current && (state.showExtras ?? true)
+    ? (state.visibleStats ?? ['today', 'last'])
+        .map((key) => ({ key, label: STAT_LABEL[key], value: statValue(key, state.extras) }))
+        .filter((stat): stat is { key: WidgetStatKey; label: string; value: string } => !!stat.value)
+        .slice(0, statCapacity)
+    : [];
+  const canShowPhrases = !short || (width >= 280 && height >= 58);
+  return { short, wide, portrait, statCapacity, current, stats, canShowPhrases };
+}
+
 interface HelloWidgetProps {
   state: WidgetState;
   width?: number;
   height?: number;
+  rows?: number;
+  cols?: number;
+  lunchIndex?: number;
 }
 
-export default function HelloWidget({ state, width = 320, height = 140 }: HelloWidgetProps) {
+export default function HelloWidget({ state, width = 320, height = 140, rows, cols, lunchIndex }: HelloWidgetProps) {
   const palette = buildPalette(state.theme, state.backgroundColor, state.textColor);
   const scale = state.fontSize === 'large' ? 1.14 : state.fontSize === 'small' ? 0.9 : 1;
   const fs = (size: number) => Math.round(size * scale);
@@ -124,39 +158,27 @@ export default function HelloWidget({ state, width = 320, height = 140 }: HelloW
   const prompt = loading ? 'กำลังอัปเดต' : signedOut ? 'เข้าสู่ระบบ' : 'อัปเดตไม่สำเร็จ';
   const hint = loading ? 'รอสักครู่' : signedOut ? 'แตะเพื่อเปิดแอป' : 'แตะรีเฟรชเพื่อลองอีกครั้ง';
   const amount = balanceText || prompt;
-  const showPet = ready && (state.showPet ?? true);
-  const updated = formatUpdated(state.lastUpdatedAt);
+  const showPet = state.showPet ?? true;
+  const showPhrases = state.showPhrases ?? true;
 
-  // Avoid calling yesterday's spending "today" when Android skipped a scheduled refresh.
-  const current = state.lastUpdatedAt && new Date(state.lastUpdatedAt).toDateString() === new Date().toDateString();
-  const stats = ready && current && (state.showExtras ?? true)
-    ? (state.visibleStats ?? ['today', 'last'])
-        .map((key) => ({ label: STAT_LABEL[key], value: statValue(key, state.extras) }))
-        .filter((stat): stat is { label: string; value: string } => !!stat.value)
-        .slice(0, 2)
-    : [];
-  const firstStat = stats.length ? `${stats[0].label} ${stats[0].value}` : null;
-
-  const short = height < 108;
-  const wide = width >= 245;
-  const showPanels = wide && height >= 180 && stats.length > 0;
-  const padX = wide ? 16 : width < 140 ? 8 : 11;
-  const padY = short ? 0 : height < 135 ? 5 : height < 200 ? 8 : 10;
-  const innerWidth = Math.floor(width - 2 * padX);
-  const surface = {
-    height: 'match_parent',
-    width: 'match_parent',
-    backgroundColor: palette.surface,
-    overflow: 'hidden',
-    borderRadius: short ? 21 : wide ? 28 : 24,
-    paddingHorizontal: padX,
-    paddingVertical: padY,
-  } as const;
-
-  // The refresh hit area must not share an OPEN_APP ancestor. Increase the
-  // touch target independently of the visible disc when the cell has room.
-  const target = Math.min(height, wide ? (height < 135 ? 38 : 44) : width < 140 ? 30 : 36);
+  const { short, wide, portrait, statCapacity, current, stats, canShowPhrases } = getWidgetLayout(state, width, height, rows, cols);
+  const compact = width < 140;
+  const pad = wide || portrait ? 14 : compact ? 8 : 11;
+  const top = short ? 0 : height < 140 ? 4 : 6;
+  const target = Math.min(height, wide || portrait ? (height < 140 ? 38 : 40) : compact ? 30 : 36);
   const disc = target - 6;
+  const radius = short ? 23 : compact ? 21 : 28;
+  const surface = {
+    height: 'match_parent', width: 'match_parent', overflow: 'hidden',
+    backgroundColor: palette.surface, borderRadius: radius, paddingTop: top,
+  } as const;
+  const tray = palette.button === GOLD ? '#393737' : INK;
+  const heroFont = { ...normal, color: CREAM } as const;
+  const valueFont = { ...bold, color: CREAM } as const;
+  const row = { flexDirection: 'row', alignItems: 'center' } as const;
+  const fill = { width: 0, flex: 1, justifyContent: 'center' } as const;
+
+  // Keep the larger refresh hit area independent from the open-app action.
   const refresh = (
     <FlexWidget
       clickAction={REFRESH_CLICK_ACTION}
@@ -170,164 +192,219 @@ export default function HelloWidget({ state, width = 320, height = 140 }: HelloW
       </FlexWidget>
     </FlexWidget>
   );
-  const pet = (size: number) => (
+  const pet = (size: number) => size > 0 ? (
     <SvgWidget
-      svg={mascotSvg(state.balance, !!current && !!state.extras?.spentToday)}
+      svg={mascotSvg(state.balance, !ready || (current && !!state.extras?.spentToday))}
       style={{ width: size, height: size }}
     />
-  );
-  const brand = (size: number) => (
-    <TextWidget
-      text="YRC CANTEEN"
-      style={{
-        fontFamily: 'BarlowCondensed-SemiBold',
-        fontSize: fs(size),
-        color: palette.ink,
-        width: 'match_parent',
-        adjustsFontSizeToFit: true,
-      }}
-      maxLines={1}
-    />
-  );
-
-  // LINE Seed includes tall Thai marks. Reserve the full line box; Android's
-  // text autosizing then handles variable-length amounts and system scaling.
+  ) : null;
+  const brand = (available: number) => {
+    const badgeWidth = Math.min(available, short ? (wide ? 80 : 70) : wide || portrait ? 92 : 86);
+    const badgeHeight = short ? 19 : compact ? 20 : 24;
+    return (
+      <FlexWidget style={{
+        width: badgeWidth, height: badgeHeight, borderRadius: badgeHeight / 2,
+        backgroundColor: CREAM, paddingHorizontal: 5, justifyContent: 'center',
+      }}>
+        <TextWidget text="YRC CANTEEN" maxLines={1} style={{
+          fontFamily: 'BarlowCondensed-SemiBold', fontSize: short ? (wide ? 13 : 12) : 15,
+          textAlign: 'center', color: INK, width: 'match_parent', adjustsFontSizeToFit: true,
+        }} />
+      </FlexWidget>
+    );
+  };
+  // LINE Seed needs the full line box for Thai marks and the baht symbol.
   const balance = (w: number, h: number, cap: number) => {
-    const fit = Math.min(h / 1.6, w / (amount.length * 0.56));
+    const fit = Math.min(h / 1.6, w / (amount.length * 0.54));
     const size = Math.max(12, Math.floor(Math.min(ready ? cap : 21, fit) * scale));
     return (
       <TextWidget
         text={amount}
         style={{
-          ...bold,
-          width: 'match_parent',
-          fontSize: size,
-          letterSpacing: ready ? -size * 0.035 : 0,
-          adjustsFontSizeToFit: true,
+          ...bold, width: 'match_parent', fontSize: size,
+          textAlign: portrait ? 'center' : 'left',
+          letterSpacing: ready ? -size * 0.035 : 0, adjustsFontSizeToFit: true,
         }}
         maxLines={1}
       />
     );
   };
+  const statText = (label: string, value: string, size: number, centered = false) => {
+    const fit = {
+      width: 'match_parent', adjustsFontSizeToFit: true, textAlign: centered ? 'center' : 'left',
+    } as const;
+    return (
+      <FlexWidget style={{ width: 'match_parent', justifyContent: 'center' }}>
+        <TextWidget text={label} maxLines={1} style={{ ...heroFont, ...fit, fontSize: fs(11) }} />
+        <TextWidget text={value} maxLines={1} style={{ ...valueFont, ...fit, fontSize: fs(size) }} />
+      </FlexWidget>
+    );
+  };
+
+  // Rotate on regular redraws. A tap advances just this widget, offline.
+  const satang = toSatang(balanceText);
+  const phrases = satang !== null && satang < 2500 ? TOP_UP_LINES : LUNCH_LINES;
+  const index = (lunchIndex ?? Math.floor(Date.now() / 3600000)) % phrases.length;
+  const lunchAction = { clickAction: NEXT_LUNCH, clickActionData: { next: (index + 1) % phrases.length } };
+  const suggestion = (lines: number, size: number, icon: number) => (
+    <FlexWidget style={{ ...row, width: 'match_parent', height: 'match_parent', flexGap: 6 }}>
+      <FlexWidget style={fill}>
+        <TextWidget text={phrases[index]} maxLines={lines} style={{
+          ...valueFont, width: 'match_parent', fontSize: fs(size), textAlign: 'center', adjustsFontSizeToFit: true,
+        }} />
+      </FlexWidget>
+      {icon ? <SvgWidget svg={shuffleIcon} style={{ width: icon, height: icon }} /> : null}
+    </FlexWidget>
+  );
 
   if (short) {
-    // Even at the 40dp launcher minimum the amount and refresh stay on one row.
-    const hasBrand = height >= 54;
-    const titleSize = wide ? 16 : 13;
-    const remaining = innerWidth - target;
+    const hasBrand = height >= 56;
+    const stat = stats[0];
+    const showLunch = showPhrases && !stat && canShowPhrases;
+    const statWidth = stat ? Math.min(108, Math.floor(width * 0.25))
+      : showLunch ? Math.min(180, Math.floor(width * 0.38)) : 0;
+    const remaining = width - 2 * pad - target - (statWidth ? statWidth + 14 : 0);
     const petSize = showPet && remaining >= 82
-      ? Math.min(Math.floor(remaining * 0.29), Math.floor(height - 8), 74)
+      ? Math.min(Math.floor(remaining * 0.31), Math.floor(height - 11), 68)
       : 0;
-    const textWidth = remaining - petSize - 3;
-    const showInfo = height >= 98;
-    const lineHeight = height - 8 - (hasBrand ? fs(titleSize) * 1.3 : 0) - (showInfo ? fs(11) * 1.6 : 0);
+    const textWidth = remaining - petSize - 2;
     return (
-      <FlexWidget style={{ ...surface, flexDirection: 'row', alignItems: 'center' }}>
-        <FlexWidget
-          clickAction={OPEN_APP_ACTION}
-          style={{ flex: 1, width: 0, height: 'match_parent', flexDirection: 'row', alignItems: 'center' }}
-        >
-          <FlexWidget style={{ flex: 1, width: 0, justifyContent: 'center' }}>
-            {hasBrand ? brand(titleSize) : null}
-            {balance(textWidth, lineHeight, wide ? 36 : 28)}
-            {showInfo ? (
-              <TextWidget
-                text={ready ? firstStat ?? updated : hint}
-                style={{ ...normal, width: 'match_parent', fontSize: fs(11), adjustsFontSizeToFit: true }}
-                maxLines={1}
-              />
-            ) : null}
+      <FlexWidget style={{ ...surface, ...row, paddingHorizontal: pad }}>
+        <FlexWidget clickAction={OPEN_APP_ACTION} style={{ ...row, flex: 1, width: 0, height: 'match_parent' }}>
+          <FlexWidget style={fill}>
+            {hasBrand ? brand(textWidth) : null}
+            {balance(textWidth, height - (hasBrand ? 25 : 7), wide ? 36 : 26)}
           </FlexWidget>
-          {petSize ? pet(petSize) : null}
+          {pet(petSize)}
+          {stat ? (
+            <FlexWidget style={{
+              width: statWidth, height: Math.min(54, height - 14), marginHorizontal: 7,
+              backgroundColor: tray, borderRadius: 18, justifyContent: 'center', paddingHorizontal: 5,
+            }}>
+              {statText(stat.label, stat.value, 16, true)}
+            </FlexWidget>
+          ) : null}
         </FlexWidget>
+        {showLunch ? (
+          <FlexWidget {...lunchAction} style={{
+            width: statWidth, height: Math.min(60, height - 10), marginHorizontal: 7,
+            backgroundColor: tray, borderRadius: 18, paddingHorizontal: 7,
+          }}>
+            {suggestion(2, 12, width >= 340 ? 18 : 0)}
+          </FlexWidget>
+        ) : null}
         {refresh}
       </FlexWidget>
     );
   }
 
-  const compact = height < 200;
-  const panelHeight = compact ? 48 : 56;
-  const panelGap = compact ? 4 : 7;
-  const footerPet = showPet && !wide ? Math.min(52, Math.floor(height * 0.28)) : 0;
-  const footerHeight = Math.max(footerPet, compact ? 22 : 26);
-  const heroHeight = height - 2 * padY - target - footerHeight - (showPanels ? panelHeight + panelGap : 0);
-  const heroPet = showPet && wide
-    ? Math.min(Math.floor(heroHeight), Math.floor(innerWidth * 0.32), 120)
-    : 0;
-  const owner = state.ownerName || 'บัญชีโรงอาหาร';
-  const footer = !ready ? hint : showPanels ? owner : firstStat ?? (wide ? owner : updated);
+  const detailed = statCapacity === 2;
+  const square = !wide && !portrait;
+  const inset = compact ? 5 : 7;
+  const first = stats[0];
+  const trayHeight = !first && !showPhrases ? 0
+    : !first ? (height < 135 ? 34 : detailed ? 60 : 46)
+    : portrait ? stats.length * (height < 260 ? 32 : 37)
+    : square || detailed ? (height < 140 ? 38 : height < 200 && detailed ? 47 : 56)
+    : height < 135 ? 26 : 34;
+  const heroHeight = Math.floor(height - top - target - (trayHeight ? inset + trayHeight : 0));
+  const innerWidth = width - pad * 2;
+  const petSize = !showPet || (square && (trayHeight > 0 || compact)) ? 0 : portrait
+    ? Math.min(Math.floor(heroHeight * 0.53), Math.floor(width * 0.55), 130)
+    : Math.min(heroHeight, Math.floor(innerWidth * 0.31), 120);
+  const headerWidth = innerWidth - target;
+
+  // The same selection becomes one-line copy, two columns or two stacked
+  // rows. The extra information never takes the balance's last line of space.
+  const trayContent = !trayHeight ? null
+    : !first ? suggestion(square || portrait ? 2 : 1, detailed ? 16 : 13, compact ? 0 : square ? 18 : 24)
+    : detailed ? stats.map(({ key, label, value }) => (
+    <FlexWidget key={key} style={{
+      ...row, flex: 1, flexGap: 6,
+      width: portrait ? 'match_parent' : 0,
+      height: portrait ? 0 : 'match_parent',
+    }}>
+      {width >= (portrait ? 205 : 300) ? (
+        <SvgWidget svg={statIcon(key)} style={{ width: 24, height: 24 }} />
+      ) : null}
+      {portrait ? (
+        <FlexWidget style={{ ...row, flex: 1, width: 0, flexGap: 6 }}>
+          <TextWidget text={label} maxLines={1} style={{ ...heroFont, fontSize: fs(12) }} />
+          <FlexWidget style={fill}>
+            <TextWidget text={value} maxLines={1} style={{
+              ...valueFont, width: 'match_parent', fontSize: fs(15), adjustsFontSizeToFit: true, textAlign: 'right',
+            }} />
+          </FlexWidget>
+        </FlexWidget>
+      ) : (
+        <FlexWidget style={fill}>{statText(label, value, key === 'last' ? 15 : 16)}</FlexWidget>
+      )}
+    </FlexWidget>
+  )) : square ? (
+    <FlexWidget style={{ ...row, width: 'match_parent', flexGap: 4 }}>
+      <FlexWidget style={fill}>
+        {statText(first.label, first.value, compact ? 13 : 17)}
+      </FlexWidget>
+      {showPet ? pet(trayHeight - 6) : null}
+    </FlexWidget>
+  ) : (
+    <FlexWidget style={{ ...row, width: 'match_parent', flexGap: 6 }}>
+      <SvgWidget svg={statIcon(first.key)} style={{ width: 20, height: 20 }} />
+      <FlexWidget style={fill}>
+        <TextWidget text={first.label} maxLines={1} style={{
+          ...heroFont, width: 'match_parent', fontSize: fs(13), adjustsFontSizeToFit: true,
+        }} />
+      </FlexWidget>
+      <TextWidget text={first.value} maxLines={1} style={{ ...valueFont, fontSize: fs(15), adjustsFontSizeToFit: true }} />
+    </FlexWidget>
+  );
 
   return (
     <FlexWidget style={surface}>
-      <FlexWidget style={{ width: 'match_parent', height: target, flexDirection: 'row', alignItems: 'center' }}>
-        <FlexWidget
-          clickAction={OPEN_APP_ACTION}
-          style={{ flex: 1, width: 0, height: 'match_parent', justifyContent: 'center' }}
-        >
-          {brand(wide ? 19 : 16)}
+      <FlexWidget style={{ ...row, width: 'match_parent', paddingHorizontal: pad, height: target }}>
+        <FlexWidget clickAction={OPEN_APP_ACTION} style={{
+          ...row, flex: 1, width: 0, height: 'match_parent', flexGap: 9,
+        }}>
+          {brand(headerWidth)}
+          {headerWidth >= 168 && ready ? (
+            <FlexWidget style={fill}>
+              <TextWidget text="ยอดคงเหลือ" maxLines={1} style={{
+                ...bold, fontSize: fs(13), width: 'match_parent', adjustsFontSizeToFit: true,
+              }} />
+            </FlexWidget>
+          ) : null}
         </FlexWidget>
         {refresh}
       </FlexWidget>
       <FlexWidget
         clickAction={OPEN_APP_ACTION}
-        style={{ flex: 1, height: 0, width: 'match_parent', flexDirection: 'row', alignItems: 'center' }}
+        style={{
+          height: 0, flex: 1, width: 'match_parent', paddingHorizontal: pad, alignItems: 'center',
+          flexDirection: portrait ? 'column' : 'row', justifyContent: 'center',
+        }}
       >
-        <FlexWidget style={{ flex: 1, width: 0, justifyContent: 'center' }}>
-          {balance(innerWidth - heroPet - 3, heroHeight, wide ? 68 : 42)}
+        {portrait ? pet(petSize) : null}
+        <FlexWidget style={portrait ? { width: 'match_parent', justifyContent: 'center' } : fill}>
+          {balance(innerWidth - (portrait ? 0 : petSize), heroHeight - (portrait ? petSize : 0), 68)}
+          {!ready && heroHeight >= 60 ? (
+            <TextWidget text={hint} maxLines={1} style={{
+              ...normal, width: 'match_parent', textAlign: portrait ? 'center' : 'left',
+              fontSize: fs(12), adjustsFontSizeToFit: true,
+            }} />
+          ) : null}
         </FlexWidget>
-        {heroPet ? pet(heroPet) : null}
+        {!portrait ? pet(petSize) : null}
       </FlexWidget>
-      {showPanels ? (
-        <FlexWidget
-          clickAction={OPEN_APP_ACTION}
-          style={{ width: 'match_parent', flexDirection: 'row', height: panelHeight, flexGap: 7, marginBottom: panelGap }}
-        >
-          {stats.map(({ label, value }) => (
-            <FlexWidget
-              key={label}
-              style={{
-                width: 0, flex: 1, height: 'match_parent', backgroundColor: palette.panel,
-                borderRadius: 16, paddingHorizontal: 11, justifyContent: 'center',
-              }}
-            >
-              <TextWidget
-                text={label}
-                style={{ ...normal, width: 'match_parent', fontSize: fs(11), adjustsFontSizeToFit: true }}
-                maxLines={1}
-              />
-              <TextWidget
-                text={value}
-                style={{ ...bold, width: 'match_parent', fontSize: fs(compact ? 14 : 16), adjustsFontSizeToFit: true }}
-                maxLines={1}
-              />
-            </FlexWidget>
-          ))}
-        </FlexWidget>
-      ) : null}
-      <FlexWidget
-        clickAction={OPEN_APP_ACTION}
-        style={{ width: 'match_parent', height: footerHeight, flexDirection: 'row', alignItems: 'center', flexGap: 6 }}
+      {trayContent && <FlexWidget
+        {...(first ? { clickAction: OPEN_APP_ACTION } : lunchAction)}
+        style={{
+          width: 'match_parent', height: trayHeight, marginHorizontal: inset, marginBottom: inset,
+          paddingHorizontal: compact ? 7 : 11, borderRadius: radius - inset, backgroundColor: tray,
+          flexDirection: portrait ? 'column' : 'row', alignItems: 'center', justifyContent: 'center',
+        }}
       >
-        <FlexWidget style={{ flex: 1, width: 0, justifyContent: 'center' }}>
-          <TextWidget
-            text={footer}
-            style={{
-              ...normal, fontSize: fs(13), width: 'match_parent',
-              adjustsFontSizeToFit: footer !== owner,
-            }}
-            maxLines={1}
-            truncate="END"
-          />
-        </FlexWidget>
-        {wide && ready ? (
-          <TextWidget
-            text={updated}
-            style={{ ...normal, fontSize: fs(12), adjustsFontSizeToFit: true }}
-            maxLines={1}
-          />
-        ) : null}
-        {footerPet ? pet(footerPet) : null}
-      </FlexWidget>
+        {trayContent}
+      </FlexWidget>}
     </FlexWidget>
   );
 }

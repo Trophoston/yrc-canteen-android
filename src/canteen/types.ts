@@ -18,6 +18,15 @@ export type WidgetStatKey = 'today' | 'income' | 'count' | 'biggest' | 'last';
 export interface WidgetPreferences {
   theme: WidgetTheme;
   autoRefreshMinutes: number;
+  notificationsOn: boolean;
+  /** Minutes since midnight in Bangkok. Equal endpoints mean all day. */
+  notificationStart: number;
+  notificationEnd: number;
+  notifySpending: boolean;
+  notifyTopUp: boolean;
+  notifyLowBalance: boolean;
+  lowBalanceThreshold: number;
+  showPhrases: boolean;
   /** Custom widget background colour (hex). Falls back to the theme preset when null. */
   backgroundColor: string | null;
   /** Custom widget text colour (hex). Falls back to the theme preset when null. */
@@ -58,6 +67,7 @@ export interface WidgetExtras {
 
 export interface CanteenSnapshot {
   balanceText: string;
+  userType: UserType;
   ownerName: string | null;
   fetchedAt: number;
   extras?: WidgetExtras | null;
@@ -82,6 +92,7 @@ export interface WidgetState {
   showExtras?: boolean;
   visibleStats?: WidgetStatKey[];
   showPet?: boolean;
+  showPhrases?: boolean;
   // extra glanceable data
   extras?: WidgetExtras | null;
 }

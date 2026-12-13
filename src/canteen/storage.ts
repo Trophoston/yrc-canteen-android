@@ -1,16 +1,24 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
+import { backgroundInterval, clockMinute, thresholdInBaht } from './syncPolicy';
 import type { Credentials, WidgetPreferences, WidgetState, WidgetTheme } from './types';
 
 const CREDENTIALS_KEY = 'canteen.credentials';
 const PREFERENCES_KEY = 'canteen.preferences';
 const STATE_KEY = 'canteen.widget.state';
 const DEBUG_HTML_KEY = 'canteen.debug.dashboardHtml';
-const FETCH_SLOT_KEY = 'canteen.lastFetchSlot';
 
 const DEFAULT_PREFERENCES: WidgetPreferences = {
   theme: 'light',
-  autoRefreshMinutes: 5,
+  autoRefreshMinutes: 15,
+  notificationsOn: true,
+  notificationStart: 7 * 60,
+  notificationEnd: 16 * 60,
+  notifySpending: true,
+  notifyTopUp: true,
+  notifyLowBalance: true,
+  lowBalanceThreshold: 25,
+  showPhrases: true,
   backgroundColor: null,
   textColor: null,
   font: 'line-seed',
@@ -34,6 +42,7 @@ const DEFAULT_STATE: WidgetState = {
   showExtras: DEFAULT_PREFERENCES.showExtras,
   visibleStats: DEFAULT_PREFERENCES.visibleStats,
   showPet: DEFAULT_PREFERENCES.showPet,
+  showPhrases: DEFAULT_PREFERENCES.showPhrases,
   extras: null,
 };
 
@@ -87,6 +96,12 @@ export async function loadPreferences(): Promise<WidgetPreferences> {
   return {
     ...DEFAULT_PREFERENCES,
     ...parsed,
+    // Older builds stored 5 as a placeholder before short checks were supported.
+    autoRefreshMinutes: parsed.autoRefreshMinutes === 5 && parsed.notificationsOn === undefined
+      ? 15 : backgroundInterval(parsed.autoRefreshMinutes),
+    notificationStart: clockMinute(parsed.notificationStart, DEFAULT_PREFERENCES.notificationStart),
+    notificationEnd: clockMinute(parsed.notificationEnd, DEFAULT_PREFERENCES.notificationEnd),
+    lowBalanceThreshold: thresholdInBaht(parsed.lowBalanceThreshold),
   };
 }
 
@@ -95,6 +110,10 @@ export async function savePreferences(preferences: Partial<WidgetPreferences>): 
   const merged: WidgetPreferences = {
     ...current,
     ...preferences,
+    autoRefreshMinutes: backgroundInterval(preferences.autoRefreshMinutes ?? current.autoRefreshMinutes),
+    notificationStart: clockMinute(preferences.notificationStart ?? current.notificationStart, current.notificationStart),
+    notificationEnd: clockMinute(preferences.notificationEnd ?? current.notificationEnd, current.notificationEnd),
+    lowBalanceThreshold: thresholdInBaht(preferences.lowBalanceThreshold ?? current.lowBalanceThreshold),
   };
   await AsyncStorage.setItem(PREFERENCES_KEY, JSON.stringify(merged));
   return merged;
@@ -121,20 +140,7 @@ export async function saveWidgetState(state: WidgetState): Promise<void> {
 }
 
 export async function clearWidgetState(): Promise<void> {
-  await AsyncStorage.multiRemove([STATE_KEY, DEBUG_HTML_KEY, FETCH_SLOT_KEY]);
-}
-
-/** Remembers which scheduled time-slot was last auto-fetched, so each slot fetches once. */
-export async function loadLastFetchSlot(): Promise<string | null> {
-  return AsyncStorage.getItem(FETCH_SLOT_KEY);
-}
-
-export async function saveLastFetchSlot(slot: string): Promise<void> {
-  try {
-    await AsyncStorage.setItem(FETCH_SLOT_KEY, slot);
-  } catch (error) {
-    console.warn('Failed to save fetch slot', error);
-  }
+  await AsyncStorage.multiRemove([STATE_KEY, DEBUG_HTML_KEY, 'canteen.lastFetchSlot']);
 }
 
 /** Stores the most recent raw dashboard HTML for debugging the extras scraper. */
@@ -169,6 +175,7 @@ export function applyAppearance(state: WidgetState, preferences: WidgetPreferenc
     showExtras: preferences.showExtras,
     visibleStats: preferences.visibleStats,
     showPet: preferences.showPet,
+    showPhrases: preferences.showPhrases,
   };
 }
 

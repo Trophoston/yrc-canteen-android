@@ -65,13 +65,13 @@
         "description": "วิดเจ็ต Android ที่ไม่เป็นทางการ สร้างโดยนักเรียน สำหรับเช็คยอดเงินคงเหลือในบัตรโรงอาหารโรงเรียนยุพราชวิทยาลัย เชียงใหม่ บนหน้าจอหลัก แสดงยอดคงเหลือ ยอดใช้วันนี้ และรายการล่าสุด",
         "operatingSystem": "Android",
         "applicationCategory": "UtilitiesApplication",
-        "softwareVersion": "5",
-        "fileSize": "79.3 MB",
+        "softwareVersion": "6.0-beta",
+        "fileSize": "88.2 MB",
         "inLanguage": "th",
         "isAccessibleForFree": true,
         "url": "https://trophoston.github.io/yrc-canteen-android/",
-        "downloadUrl": "https://trophoston.github.io/yrc-canteen-android/download_file/current_version/YRC_Canteen_installer_V_V.apk",
-        "installUrl": "https://trophoston.github.io/yrc-canteen-android/download_file/current_version/YRC_Canteen_installer_V_V.apk",
+        "downloadUrl": "https://trophoston.github.io/yrc-canteen-android/download_file/current_version/YRC-Canteen-V6-beta.apk",
+        "installUrl": "https://trophoston.github.io/yrc-canteen-android/download_file/current_version/YRC-Canteen-V6-beta.apk",
         "screenshot": "https://trophoston.github.io/yrc-canteen-android/assets/images/widget-preview-4x3.png",
         "image": "https://trophoston.github.io/yrc-canteen-android/assets/images/bowl.png",
         "codeRepository": "https://github.com/Trophoston/yrc-canteen-android",
@@ -113,7 +113,7 @@
             "@type": "HowToStep",
             "position": 1,
             "name": "ติดตั้งแอป",
-            "text": "ดาวน์โหลดไฟล์ APK บน Android แล้วเปิดไฟล์เพื่อติดตั้ง YRC Canteen"
+            "text": "เปิดไฟล์ APK เพื่อติดตั้ง YRC Canteen Beta บน Android ใช้คู่กับ V5 ได้ แล้วเข้าสู่ระบบอีกครั้ง"
           },
           {
             "@type": "HowToStep",
@@ -153,7 +153,7 @@
             "name": "อัปเดตยอดเงินอย่างไร?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "แตะลูกศรวงกลมบนวิดเจ็ตเพื่อดึงยอดใหม่ผ่านอินเทอร์เน็ต การอัปเดตอัตโนมัติขึ้นอยู่กับรอบการทำงานของ Android และการประหยัดแบตเตอรี่ ตรวจสอบเวลาอัปเดตก่อนใช้ยอดเงินเสมอ"
+              "text": "แตะลูกศรวงกลมบนวิดเจ็ตเพื่อดึงยอดใหม่ผ่านอินเทอร์เน็ต แตะยอดเงินเพื่อดูเวลาอัปเดตล่าสุดในแอป การอัปเดตอัตโนมัติขึ้นอยู่กับรอบการทำงานของ Android และการประหยัดแบตเตอรี่"
             }
           },
           {
@@ -179,6 +179,8 @@
     document.documentElement.classList.add('js');
   </script>
   <script defer src="assets/mascot.js"></script>
+  <script defer src="assets/lunch-lines.js"></script>
+  <script defer src="assets/menu-data.js"></script>
   <script defer src="website/site.js"></script>
 </head>
 <body id="top">
@@ -192,16 +194,21 @@
     <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 10A8.2 8.2 0 1 0 19.7 15M20 4v6h-6"/></symbol>
     <symbol id="check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
     <symbol id="sliders" viewBox="0 0 24 24"><path d="M4 4v10m0 4v2m-2-6h4M12 4v4m0 4v8M10 8h4M20 4v10m0 4v2m-2-6h4"/></symbol>
+    <symbol id="dice" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path stroke-width="3" d="M8 8h0m8 0h0m-4 4h0m-4 4h0m8 0h0"/></symbol>
+    <symbol id="bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 6-3 9h18c0-3-3-2-3-9M10 21q2 2 4 0"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
   </svg>
 
   <header class="wrap masthead">
     <a class="brand display" href="#top"><img src="assets/images/bowl.png" width="50" height="50" alt="">YRC CANTEEN</a>
     <nav aria-label="เมนูหลัก">
       <a href="#editor">ลองแต่งวิดเจ็ต</a>
+      <a href="#preview">สุ่มเมนู</a>
       <a href="#setup">วิธีติดตั้ง</a>
       <a href="#faq">คำถามที่พบบ่อย</a>
     </nav>
     <div class="actions">
+      <a class="round mobile-draw" href="#preview" aria-label="ลองสุ่มเมนู"><svg aria-hidden="true"><use href="#dice"/></svg><span>สุ่มเมนู</span></a>
       <a class="round github" href="https://github.com/Trophoston/yrc-canteen-android" aria-label="GitHub"><svg><use href="#github"/></svg></a>
       <button class="round" id="theme" aria-label="เปลี่ยนธีมเว็บไซต์"><svg><use href="#moon" class="moon"/><use href="#sun" class="sun"/></svg></button>
     </div>
@@ -213,12 +220,13 @@
         <h1><span class="line">เช็กยอดโรงอาหาร</span><span class="line">บนหน้าจอหลัก</span></h1>
         <p>เช็คยอดบัตรโรงอาหารยุพราชได้ทันทีที่หยิบมือถือ<br class="wide"> วิดเจ็ตฟรีสำหรับ Android</p>
         <div class="downloads">
-          <a id="dl-primary-link" class="download" download href="download_file/current_version/YRC_Canteen_installer_V_V.apk">
-            <svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="dl-arrow" d="M12 3v12m-5-5 5 5 5-5"/><path class="dl-tray" d="M4 15v5h16v-5"/><path class="dl-check" d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="dl-text"><span class="dl-idle">ดาวน์โหลด APK</span><span class="dl-busy" aria-hidden="true">กำลังเริ่ม…</span><span class="dl-ok" aria-hidden="true">เริ่มแล้ว!</span></span><span class="dl-tag">V5</span>
+          <a id="dl-primary-link" class="download" download href="download_file/current_version/YRC-Canteen-V6-beta.apk">
+            <svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="dl-arrow" d="M12 3v12m-5-5 5 5 5-5"/><path class="dl-tray" d="M4 15v5h16v-5"/><path class="dl-check" d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="dl-text"><span class="dl-idle">ดาวน์โหลด APK</span><span class="dl-busy" aria-hidden="true">กำลังเริ่ม…</span><span class="dl-ok" aria-hidden="true">เริ่มแล้ว!</span></span><span class="dl-tag">V6 Beta</span>
           </a>
           <a class="instructions" href="#setup">วิธีติดตั้ง <span aria-hidden="true">↓</span></a>
         </div>
-        <div class="meta">Android · 79.3 MB <span aria-hidden="true">/</span> <a href="#versions">ดูเวอร์ชันอื่น</a></div>
+        <div class="meta">Android · 88.2 MB <span aria-hidden="true">/</span> <a href="#versions">เลือกรุ่นอื่น</a></div>
+        <div class="beta-note">V6 Beta ติดตั้งแยกจาก V5 ต้องเข้าสู่ระบบและเพิ่มวิดเจ็ตใหม่</div>
         <img class="school" src="assets/images/lunch-break.png" width="1774" height="887" alt="ข้าวไข่ดาวกับชาเย็นวิ่งไปกินข้าวกลางวันที่โรงเรียนยุพราชวิทยาลัย">
       </div>
 
@@ -235,9 +243,16 @@
               <div id="pet" aria-hidden="true"><img src="assets/images/bowl.png" alt=""></div>
               <div class="stats">
                 <div>ใช้วันนี้<strong id="today">฿65.00</strong></div>
-                <div>ล่าสุด<strong id="last">-฿25.00 · 12:25</strong></div>
+                <div>ล่าสุด<strong id="last">-฿25.00</strong></div>
               </div>
-              <div class="caption"><span id="detail">นักเรียนตัวอย่าง</span><span id="updated">อัปเดต 12:30</span></div>
+              <div class="caption">
+                <span id="detail" hidden></span>
+                <button type="button" id="lunch" hidden title="แตะเพื่อดูข้อความถัดไป">
+                  <span id="lunch-line" aria-live="polite"></span>
+                  <span class="sr"> แตะเพื่อดูข้อความถัดไป</span>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8h2c4 0 5 8 9 8h2m-2-2 2 2-2 2M5 16h2c1 0 2-.6 3-2m3-4c1-1.5 2-2 3-2h2m-2-2 2 2-2 2"/></svg>
+                </button>
+              </div>
             </div>
           </div>
           <div id="sizes" role="group" aria-label="ขนาดวิดเจ็ต">
@@ -264,17 +279,100 @@
           <input type="range" min="0" max="1000" value="295" step="5" id="range">
           <label class="between toggle">เพื่อนตัวน้อย<input type="checkbox" checked id="buddy"></label>
           <label class="between toggle">ข้อมูลการใช้จ่าย<input type="checkbox" checked id="extras"></label>
+          <label class="between toggle"><span>ข้อความสุ่ม<small>เมื่อซ่อนข้อมูลการใช้จ่าย ถ้ายอดต่ำกว่า 25 บาทจะเตือนให้เติมเงิน</small></span><input type="checkbox" checked id="phrases"></label>
           <label class="between toggle">วันนี้ซื้ออาหารแล้ว<input type="checkbox" checked id="spent"></label>
         </form>
         <p class="sr" role="status" id="feedback"></p>
       </section>
     </section>
 
+    <section class="wrap preview-section" id="preview" aria-labelledby="preview-title">
+      <header class="preview-header">
+        <h2 id="preview-title">ลองของใหม่ใน V6</h2>
+        <p>ลองสุ่มเมนูและตั้งค่าแจ้งเตือนด้วยข้อมูลตัวอย่างก่อนดาวน์โหลด</p>
+      </header>
+      <div class="feature-grid">
+        <section class="menu-demo" aria-labelledby="draw-title">
+          <header class="between">
+            <h3 id="draw-title">เที่ยงนี้กินอะไรดี?</h3>
+            <span class="display" lang="en">LUNCH DRAW</span>
+          </header>
+          <div class="draw-stage">
+            <div class="draw-art" aria-hidden="true">
+              <svg viewBox="0 0 300 132">
+                <ellipse cx="150" cy="122" rx="56" ry="6" stroke="none" fill="#dfaa3d"/>
+                <g stroke-width="3"><path d="m56 59 18 5m-4-24 12 11m-23 28 12-2m156-25 14-12m-11 24 23-5m-25 17 13 3"/></g>
+                <path d="M27 76q1 16 14 18-13 1-14 19-1-17-14-19 12-2 14-18ZM255 6q1 17 14 19-13 1-14 18-1-17-14-18 12-2 14-19Z" fill="#fffcf6"/>
+                <circle cx="75" cy="19" r="6" fill="#ff6957"/><circle cx="261" cy="100" r="8" fill="#bef3fa"/>
+              </svg>
+              <img src="assets/images/bowl.png" width="115" height="115" alt="">
+            </div>
+            <p id="dish" role="status">ให้ชามนี้ช่วยเลือกสิ</p>
+          </div>
+          <div id="categories" role="group" aria-label="เลือกหมวดอาหารได้หลายหมวด"></div>
+          <div class="draw-actions">
+            <button id="choose-dishes" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#sliders"/></svg><span>เลือกเมนูเอง</span></button>
+            <button id="draw"><svg aria-hidden="true"><use href="#dice"/></svg><span>สุ่มเลย</span></button>
+          </div>
+          <p class="menu-note"><span id="pool-count"></span>เมนูจริงขึ้นอยู่กับร้านค้า</p>
+        </section>
+        <section class="alert-demo" aria-labelledby="alerts-title">
+          <header class="between">
+            <h3 id="alerts-title">รวมทุกแจ้งเตือน</h3>
+            <button class="bell-icon" aria-label="ดูตัวอย่างการแจ้งเตือนทั้งหมด" aria-haspopup="dialog" id="open-inbox"><svg aria-hidden="true"><use href="#bell"/></svg></button>
+          </header>
+          <p>แตะกระดิ่งหน้าแรกเพื่อดูย้อนหลัง ทั้งยอดใช้จ่าย เติมเงิน และเตือนเมื่อยอดต่ำกว่าที่ตั้งไว้</p>
+          <ul class="example-alerts" id="recent-alerts" aria-label="ตัวอย่างการแจ้งเตือน">
+            <li><svg aria-hidden="true"><use href="#external"/></svg><div><b>ใช้ไป ฿35.00</b><small>เหลือ ฿20.00 · แวะเติมเงินนะ</small></div><time>12:15</time></li>
+            <li><svg aria-hidden="true"><use href="#external"/></svg><div><b>เงินเข้าแล้ว! +฿50.00</b><small>คงเหลือ ฿55.00</small></div><time>07:45</time></li>
+          </ul>
+          <label class="between toggle" for="notify-demo"><strong>แจ้งเตือนบนมือถือ</strong><input type="checkbox" role="switch" id="notify-demo" checked></label>
+          <div class="schedule">
+            <label>เริ่มแจ้ง<input type="time" id="notify-start" value="07:00"></label>
+            <label>ถึง<input type="time" id="notify-end" value="16:00"></label>
+            <label>เช็กเบื้องหลัง<select id="sync-interval">
+              <option value="1">1 นาที</option><option value="5">5 นาที</option>
+              <option value="15" selected>15 นาที</option><option value="30">30 นาที</option>
+              <option value="60">1 ชั่วโมง</option><option value="120">2 ชั่วโมง</option><option value="0">ปิด</option>
+            </select></label>
+          </div>
+          <p class="schedule-note"><span id="notify-note" role="status"></span><span id="sync-note" role="status"></span>ขณะเปิดแอปเช็กทุก 60 วินาที วิดเจ็ตจะอัปเดตเมื่อยอดเปลี่ยน</p>
+          <div class="profile-note">
+            <b>โปรไฟล์ของฉัน</b>
+            <p>แอปขอสิทธิ์แจ้งเตือนเมื่อเปิดครั้งแรก สวิตช์ในโปรไฟล์เปิดไว้ให้แล้ว ถ้าจะเปลี่ยนบัญชี ให้ออกจากระบบก่อน</p>
+          </div>
+        </section>
+      </div>
+      <dialog id="alert-history" aria-labelledby="inbox-title" closedby="any">
+        <header class="between">
+          <h3 id="inbox-title">การแจ้งเตือนทั้งหมด</h3>
+          <button class="round" aria-label="ปิดกล่องแจ้งเตือน" id="close-inbox"><svg aria-hidden="true"><use href="#close"/></svg></button>
+        </header>
+        <p>ตัวอย่างวันนี้</p>
+        <ul class="example-alerts" id="all-alerts">
+          <li><svg aria-hidden="true"><use href="#external"/></svg><div><b>เงินใกล้หมดแล้ว</b><small>ใช้ไป ฿25.00 · คงเหลือ ฿5.00</small></div><time>07:40</time></li>
+        </ul>
+      </dialog>
+      <dialog id="dish-picker" aria-labelledby="picker-title" closedby="any">
+        <header class="between">
+          <h3 id="picker-title">เลือกเมนูที่ชอบ</h3>
+          <button class="round" aria-label="ปิดโดยไม่เปลี่ยนเมนู" id="close-picker"><svg aria-hidden="true"><use href="#close"/></svg></button>
+        </header>
+        <input type="search" id="dish-search" placeholder="ค้นหาในหมวดที่เลือก" aria-label="ค้นหาเมนูในหมวดที่เลือก">
+        <div class="dish-options" role="group" aria-label="รายการอาหาร" id="dishes"></div>
+        <p id="no-dishes" role="status" hidden>ไม่เจอเมนูนี้ ลองค้นหาด้วยคำอื่นนะ</p>
+        <div class="between picker-actions">
+          <button id="clear-dishes">ล้างที่เลือก</button>
+          <button id="apply-dishes"></button>
+        </div>
+      </dialog>
+    </section>
+
     <div class="guide" id="setup">
       <div class="wrap">
         <header class="section-title"><h2>เพิ่มวิดเจ็ตใน 4 ขั้นตอน</h2><span class="display">GET STARTED</span></header>
         <ol class="steps">
-          <li><span class="display">01</span><h3>ติดตั้งแอป</h3><p>ดาวน์โหลดไฟล์ APK บน Android แล้วเปิดไฟล์เพื่อติดตั้ง YRC Canteen</p></li>
+          <li><span class="display">01</span><h3>ติดตั้งแอป</h3><p>เปิดไฟล์ APK เพื่อติดตั้ง YRC Canteen Beta บน Android ใช้คู่กับ V5 ได้ แล้วเข้าสู่ระบบอีกครั้ง</p></li>
           <li><span class="display">02</span><h3>เข้าสู่ระบบ</h3><p>ใช้ชื่อผู้ใช้และรหัสผ่านเดียวกับเว็บไซต์โรงอาหารของโรงเรียน</p></li>
           <li><span class="display">03</span><h3>เพิ่มลงหน้าจอ</h3><p>แตะที่ว่างบนหน้าจอหลักค้างไว้ เลือก “วิดเจ็ต” แล้วลาก YRC Canteen ไปวาง</p></li>
           <li><span class="display">04</span><h3>แต่งให้เป็นของเรา</h3><p>เปิดแอปเพื่อปรับสี ตัวอักษร และเลือกข้อมูลที่อยากเห็นบนวิดเจ็ต</p></li>
@@ -300,7 +398,7 @@
           <h2>คำถามที่พบบ่อย</h2>
           <div>
             <details><summary>เช็คยอดบัตรโรงอาหารยุพราชได้อย่างไร?</summary><p>มี 2 วิธี: เข้าสู่ระบบที่<a href="https://canteen.yupparaj.ac.th/login">เว็บไซต์โรงอาหารของโรงเรียน</a> canteen.yupparaj.ac.th หรือติดตั้งแอป YRC Canteen บน Android แล้ววางวิดเจ็ตบนหน้าจอหลัก เพื่อดูเงินคงเหลือ ยอดใช้วันนี้ และรายการล่าสุดได้ทันทีโดยไม่ต้องเปิดเว็บ</p></details>
-            <details><summary>อัปเดตยอดเงินอย่างไร?</summary><p>แตะลูกศรวงกลมบนวิดเจ็ตเพื่อดึงยอดใหม่ผ่านอินเทอร์เน็ต การอัปเดตอัตโนมัติขึ้นอยู่กับรอบการทำงานของ Android และการประหยัดแบตเตอรี่ ตรวจสอบเวลาอัปเดตก่อนใช้ยอดเงินเสมอ</p></details>
+            <details><summary>อัปเดตยอดเงินอย่างไร?</summary><p>แตะลูกศรวงกลมบนวิดเจ็ตเพื่อดึงยอดใหม่ผ่านอินเทอร์เน็ต แตะยอดเงินเพื่อดูเวลาอัปเดตล่าสุดในแอป การอัปเดตอัตโนมัติขึ้นอยู่กับรอบการทำงานของ Android และการประหยัดแบตเตอรี่</p></details>
             <details><summary>ทำไมเข้าสู่ระบบไม่ได้?</summary><p>ตรวจสอบอินเทอร์เน็ตและลองใช้บัญชีเดียวกันบนเว็บไซต์โรงอาหาร หากเว็บไซต์ของโรงเรียนเปลี่ยนแปลงหรือปิดปรับปรุง แอปอาจดึงข้อมูลไม่ได้ชั่วคราว ถ้ายังไม่ได้ ติดต่อ <a href="https://www.instagram.com/trophoston/">@trophoston</a> โดยไม่ต้องส่งรหัสผ่าน</p></details>
           </div>
         </div>
@@ -308,8 +406,8 @@
           <h2>ดาวน์โหลด</h2>
           <details>
             <summary>เลือกเวอร์ชัน APK สำหรับ Android</summary>
-            <div class="version upcoming" aria-disabled="true">V6 · เวอร์ชันใหม่กำลังจะมา <span class="soon"><i aria-hidden="true"></i>เร็ว ๆ นี้</span></div>
-            <a class="version" download href="download_file/current_version/YRC_Canteen_installer_V_V.apk">V5 · รุ่นปัจจุบัน <svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="dl-arrow" d="M12 3v12m-5-5 5 5 5-5"/><path class="dl-tray" d="M4 15v5h16v-5"/><path class="dl-check" d="M5 12.5l4.5 4.5L19 7.5"/></svg></a>
+            <a class="version" download href="download_file/current_version/YRC-Canteen-V6-beta.apk">V6 Beta · รุ่นทดสอบล่าสุด <svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="dl-arrow" d="M12 3v12m-5-5 5 5 5-5"/><path class="dl-tray" d="M4 15v5h16v-5"/><path class="dl-check" d="M5 12.5l4.5 4.5L19 7.5"/></svg></a>
+            <a class="version" download href="download_file/current_version/YRC_Canteen_installer_V_V.apk">V5 · รุ่นเสถียร <svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="dl-arrow" d="M12 3v12m-5-5 5 5 5-5"/><path class="dl-tray" d="M4 15v5h16v-5"/><path class="dl-check" d="M5 12.5l4.5 4.5L19 7.5"/></svg></a>
             <a class="version" download href="download_file/YRC_Canteen_installer_V_iv.apk">V4 <svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="dl-arrow" d="M12 3v12m-5-5 5 5 5-5"/><path class="dl-tray" d="M4 15v5h16v-5"/><path class="dl-check" d="M5 12.5l4.5 4.5L19 7.5"/></svg></a>
             <a class="version" download href="download_file/YRC_Canteen_installer_V_iii.apk">V3 <svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="dl-arrow" d="M12 3v12m-5-5 5 5 5-5"/><path class="dl-tray" d="M4 15v5h16v-5"/><path class="dl-check" d="M5 12.5l4.5 4.5L19 7.5"/></svg></a>
             <a class="version" download href="download_file/YRC_Canteen_installer_V_ii.apk">V2 <svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="dl-arrow" d="M12 3v12m-5-5 5 5 5-5"/><path class="dl-tray" d="M4 15v5h16v-5"/><path class="dl-check" d="M5 12.5l4.5 4.5L19 7.5"/></svg></a>
@@ -322,13 +420,14 @@
           <div class="footer-brand">
             <a href="#top" class="brand display"><img src="assets/images/bowl.png" width="36" height="36" alt="">YRC CANTEEN</a>
             <p>ยอดเงินโรงอาหาร บนหน้าจอหลัก Android</p>
-            <a class="download footer-download" download href="download_file/current_version/YRC_Canteen_installer_V_V.apk">
-              <svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="dl-arrow" d="M12 3v12m-5-5 5 5 5-5"/><path class="dl-tray" d="M4 15v5h16v-5"/><path class="dl-check" d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="dl-text"><span class="dl-idle">ดาวน์โหลด APK</span><span class="dl-busy" aria-hidden="true">กำลังเริ่ม…</span><span class="dl-ok" aria-hidden="true">เริ่มแล้ว!</span></span><span class="dl-tag">V5</span>
+            <a class="download footer-download" download href="download_file/current_version/YRC-Canteen-V6-beta.apk">
+              <svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="dl-arrow" d="M12 3v12m-5-5 5 5 5-5"/><path class="dl-tray" d="M4 15v5h16v-5"/><path class="dl-check" d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="dl-text"><span class="dl-idle">ดาวน์โหลด APK</span><span class="dl-busy" aria-hidden="true">กำลังเริ่ม…</span><span class="dl-ok" aria-hidden="true">เริ่มแล้ว!</span></span><span class="dl-tag">V6 Beta</span>
             </a>
           </div>
           <nav class="footer-col" aria-label="เมนูท้ายหน้า">
             <h3>เมนู</h3>
             <a href="#editor">ลองแต่งวิดเจ็ต</a>
+            <a href="#preview">ลองสุ่มเมนูและตั้งเวลาแจ้งเตือน</a>
             <a href="#setup">วิธีติดตั้ง</a>
             <a href="#faq">คำถามที่พบบ่อย</a>
           </nav>

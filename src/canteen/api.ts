@@ -35,12 +35,11 @@ interface CookieJar {
 
 function toAbsoluteUrl(path: string | null): string {
   const target = path && path.trim() ? path : DEFAULT_LOGIN_ACTION;
-  try {
-    return new URL(target, BASE_URL).toString();
-  } catch (error) {
-    console.warn('Failed to build absolute URL', target, error);
-    return `${BASE_URL}${DEFAULT_LOGIN_ACTION}`;
+  const url = new URL(target, BASE_URL);
+  if (![BASE_URL, 'https://canteen.yupparaj.ac.th'].includes(url.origin)) {
+    throw new Error('ที่อยู่สำหรับเข้าสู่ระบบไม่ถูกต้อง');
   }
+  return url.toString();
 }
 
 function getHeaderSetCookies(headers: Headers): string[] {
@@ -318,7 +317,7 @@ function isoDate(date: Date): string {
 }
 
 /** Fetches the transaction history page using the logged-in session. */
-async function fetchHistoryHtml(jar: CookieJar, logger?: (message: string) => void): Promise<string | null> {
+async function fetchHistoryHtml(jar: CookieJar, signal: AbortSignal, logger?: (message: string) => void): Promise<string | null> {
   const now = new Date();
   const start = isoDate(new Date(now.getTime() - 31 * 24 * 60 * 60 * 1000));
   const end = isoDate(now);
@@ -326,7 +325,7 @@ async function fetchHistoryHtml(jar: CookieJar, logger?: (message: string) => vo
   for (const base of HISTORY_URLS) {
     const url = `${base}${query}`;
     try {
-      const { html } = await fetchText(url, { method: 'GET' }, jar, logger);
+      const { html } = await fetchText(url, { method: 'GET', signal }, jar, logger);
       if (html && /\d/.test(html) && !containsLoginForm(html)) {
         logger?.(`ดึงหน้าประวัติสำเร็จจาก ${url} (${html.length} ตัวอักษร)`);
         return html;
@@ -335,6 +334,7 @@ async function fetchHistoryHtml(jar: CookieJar, logger?: (message: string) => vo
         logger?.(`หน้าประวัติ ${url} ขอให้ล็อกอินใหม่ ข้ามไป`);
       }
     } catch {
+      if (signal.aborted) break;
       logger?.(`ดึงหน้าประวัติ ${url} ไม่สำเร็จ`);
     }
   }
@@ -344,12 +344,13 @@ async function fetchHistoryHtml(jar: CookieJar, logger?: (message: string) => vo
 async function attemptLogin(
   credentials: Credentials,
   userType: UserType,
+  signal: AbortSignal,
   logger?: (message: string) => void,
 ): Promise<LoginAttemptResult> {
   const jar: CookieJar = {};
   logger?.(`สร้างเซสชันใหม่สำหรับการล็อกอิน (${userType})`);
   const loginUrl = `${BASE_URL}${LOGIN_PAGE_PATH}`;
-  const { html: loginHtml } = await fetchText(loginUrl, { method: 'GET' }, jar, logger);
+  const { html: loginHtml } = await fetchText(loginUrl, { method: 'GET', signal }, jar, logger);
 
   const csrfToken = extractCsrfToken(loginHtml);
   const action = extractFormAction(loginHtml);
@@ -360,6 +361,7 @@ async function attemptLogin(
     toAbsoluteUrl(action),
     {
       method: 'POST',
+      signal,
       body: payload,
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
@@ -386,7 +388,7 @@ async function attemptLogin(
   let dashboardHtml = afterLoginHtml;
   if (!hasText(dashboardHtml, 'text-4xl') && !hasText(dashboardHtml, 'font-bold')) {
     for (const path of DASHBOARD_PATHS) {
-      const { html } = await fetchText(`${BASE_URL}${path}`, { method: 'GET' }, jar, logger);
+      const { html } = await fetchText(`${BASE_URL}${path}`, { method: 'GET', signal }, jar, logger);
       if (hasText(html, 'text-4xl') || hasText(html, 'balance')) {
         dashboardHtml = html;
         break;
@@ -402,8 +404,9 @@ async function attemptLogin(
   };
 }
 
-export async function fetchCanteenSnapshot(credentials: Credentials, logger?: (message: string) => void): Promise<CanteenSnapshot> {
-  const attemptOrder: UserType[] = [credentials.userType, ...USER_TYPES.filter((type) => type !== credentials.userType)];
+export async function fetchCanteenSnapshot(credentials: Credentials, signal: AbortSignal, signingIn: boolean, logger?: (message: string) => void): Promise<CanteenSnapshot> {
+  // Only probe alternate account roles on an explicit sign-in.
+  const attemptOrder = signingIn ? [credentials.userType, ...USER_TYPES.filter(type => type !== credentials.userType)] : [credentials.userType];
   let lastErrorMessage: string | null = null;
 
   for (const attemptType of attemptOrder) {
@@ -412,7 +415,7 @@ export async function fetchCanteenSnapshot(credentials: Credentials, logger?: (m
     }
 
     const scopedLogger = attemptType === credentials.userType ? logger : (message: string) => logger?.(`[${attemptType}] ${message}`);
-    const result = await attemptLogin(credentials, attemptType, scopedLogger);
+    const result = await attemptLogin(credentials, attemptType, signal, scopedLogger);
 
     if (!result.success) {
       const failureMessage = extractLoginErrorMessage(result.failureHtml ?? '') ?? 'ล็อกอินไม่สำเร็จ ตรวจสอบข้อมูลอีกครั้ง';
@@ -438,12 +441,13 @@ export async function fetchCanteenSnapshot(credentials: Credentials, logger?: (m
     }
 
     // Transactions come from the history page; fall back to the dashboard if unavailable.
-    const historyHtml = result.jar ? await fetchHistoryHtml(result.jar, logger) : null;
+    const historyHtml = result.jar ? await fetchHistoryHtml(result.jar, signal, logger) : null;
     const extrasSource = historyHtml ?? dashboardHtml;
     const extras = extractExtras(extrasSource, logger);
 
     return {
       balanceText: balance,
+      userType: result.userType,
       ownerName,
       fetchedAt: Date.now(),
       extras,

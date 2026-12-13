@@ -1,3 +1,4 @@
+import AppAlert from '@/src/components/AppAlert';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -19,5 +20,5 @@ export default function RootLayout() {
   // Keep the initial web tree identical to the statically rendered loading screen.
   if (!loaded && !error && Platform.OS !== 'web') return null;
 
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#242323' } }} />;
+  return <><Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#242323' } }} /><AppAlert /></>;
 }

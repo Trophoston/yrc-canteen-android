@@ -1,21 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
-import { requestWidgetUpdate } from 'react-native-android-widget';
-import HelloWidget from '@/widget/HelloWidget';
+import { publishWidgets } from '@/widget/publish';
+import { FOREGROUND_INTERVAL } from './syncPolicy';
 import {
-  DEFAULT_PREFERENCES, WIDGET_NAMES, loadCredentials, loadPreferencesWithDefaults,
-  loadWidgetState, logout, persistCredentials, refreshWidgetState, updateAppearance,
+  automaticSync, DEFAULT_PREFERENCES, loadCredentials, loadPreferencesWithDefaults,
+  logout, persistCredentials, refreshWidgetState, scheduleSync, updateAppearance,
 } from './service';
-import { applyAppearance, DEFAULT_STATE } from './storage';
-import type { WidgetPreferences, WidgetState } from './types';
-
-async function publish(state: WidgetState) {
-  if (Platform.OS !== 'android') return;
-  await Promise.all(WIDGET_NAMES.map((widgetName) => requestWidgetUpdate({
-    widgetName,
-    renderWidget: ({ width, height }) => <HelloWidget state={state} width={width} height={height} />,
-  }).catch((error) => console.warn('Widget update failed', widgetName, error))));
-}
+import { applyAppearance, DEFAULT_STATE, loadWidgetState as loadSnapshot, savePreferences } from './storage';
+import type { WidgetPreferences } from './types';
 
 export function useCanteen() {
   const [snapshot, setSnapshot] = useState(DEFAULT_STATE);
@@ -38,45 +30,97 @@ export function useCanteen() {
     return queue.current;
   }, []);
 
+  // The editor previews every tap immediately. Batch nearby changes into one
+  // storage write and launcher redraw, flushing before account changes or sleep.
+  const pending = useRef<Partial<WidgetPreferences> | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const flush = useCallback(() => {
+    clearTimeout(timer.current);
+    const patch = pending.current;
+    pending.current = null;
+    if (patch) enqueue(async () => {
+      // Only appearance fields are mirrored in WidgetState. A clock or
+      // notification edit should not rasterize every widget on the launcher.
+      if (Object.keys(patch).some(key => key in DEFAULT_STATE)) {
+        await publishWidgets(await updateAppearance(patch));
+      } else {
+        await savePreferences(patch);
+      }
+    });
+  }, [enqueue]);
+
+  const change = useCallback((partial: Partial<WidgetPreferences>) => {
+    setPrefs(current => ({ ...current, ...partial }));
+    pending.current = { ...pending.current, ...partial };
+    clearTimeout(timer.current);
+    timer.current = setTimeout(flush, 140);
+  }, [flush]);
+
   useEffect(() => {
     let mounted = true;
     enqueue(async () => {
       try {
         const [next, appearance, account] = await Promise.all([
-          loadWidgetState(), loadPreferencesWithDefaults(),
+          loadSnapshot(), loadPreferencesWithDefaults(),
           Platform.OS === 'web' ? null : loadCredentials(),
         ]);
         if (!mounted) return;
         setSnapshot(next);
         setPrefs(appearance);
         setUsername(account?.username ?? '');
+        // Launchers can retain a bitmap from the previous APK until the next scheduled update.
+        setBusy(null);
+        await publishWidgets(applyAppearance(next, appearance));
       } catch {
-        if (mounted) setError('อ่านข้อมูลในเครื่องไม่สำเร็จ ลองเปิดแอปอีกครั้ง');
-      } finally {
-        if (mounted) setBusy(null);
+        if (mounted) {
+          setError('อ่านข้อมูลในเครื่องไม่สำเร็จ ลองเปิดแอปอีกครั้ง');
+          setBusy(null);
+        }
       }
     });
     // A refresh from the launcher may have changed the balance while the app was away.
     const subscription = AppState.addEventListener('change', (status) => {
-      if (status === 'active') enqueue(async () => {
-        const next = await loadWidgetState();
+      if (status !== 'active') return flush();
+      enqueue(async () => {
+        const next = await loadSnapshot();
         if (mounted) setSnapshot(next);
       });
     });
-    return () => { mounted = false; subscription.remove(); };
-  }, [enqueue]);
+    return () => { mounted = false; subscription.remove(); flush(); };
+  }, [enqueue, flush]);
 
-  function change(partial: Partial<WidgetPreferences>) {
-    setPrefs(current => ({ ...current, ...partial }));
-    enqueue(async () => {
-      const next = await updateAppearance(partial);
-      setSnapshot(next);
-      await publish(next);
+  const loaded = busy !== 'loading';
+  useEffect(() => {
+    if (!loaded || Platform.OS !== 'android') return;
+    scheduleSync(!!username, prefs.autoRefreshMinutes).catch(() => {
+      setError('ตั้งเวลาเช็กยอดไม่ได้ ลองเลือกความถี่อีกครั้ง');
     });
-  }
+  }, [loaded, username, prefs.autoRefreshMinutes]);
+
+  useEffect(() => {
+    if (!username || Platform.OS !== 'android') return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let generation = 0;
+    const tick = async (id: number) => {
+      const next = await automaticSync('foreground');
+      if (id !== generation) return;
+      if (next) setSnapshot(next);
+      // Wait a full minute after completion, even when the portal responds slowly.
+      timer = setTimeout(() => tick(id), FOREGROUND_INTERVAL);
+    };
+    function visibility(status: string) {
+      generation++;
+      clearTimeout(timer);
+      if (status === 'active') void tick(generation);
+    }
+    const subscription = AppState.addEventListener('change', visibility);
+    visibility(AppState.currentState);
+    return () => { generation++; clearTimeout(timer); subscription.remove(); };
+  }, [username]);
 
   async function sync(operation: 'login' | 'refresh' | 'logout', user = '', password = '') {
     if (busy) return false;
+    flush();
     setBusy(operation);
     setError('');
     let success = false;
@@ -85,8 +129,9 @@ export function useCanteen() {
       const next = operation === 'login'
         ? await persistCredentials({ username: user.trim(), password, userType: 'student' }, log)
         : operation === 'logout' ? await logout() : await refreshWidgetState(log);
-      if (operation === 'login' && next.status === 'error') {
-        setError('เชื่อมต่อไม่สำเร็จ ตรวจสอบบัญชีโรงอาหารและอินเทอร์เน็ต แล้วลองอีกครั้ง');
+      if (next.status === 'error') {
+        setError(operation === 'login' ? 'เชื่อมต่อไม่สำเร็จ ตรวจสอบบัญชีโรงอาหารและอินเทอร์เน็ต แล้วลองอีกครั้ง' :
+          'อัปเดตไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองใหม่');
         return;
       }
       setSnapshot(next);
@@ -96,13 +141,12 @@ export function useCanteen() {
       } else if (operation === 'login') {
         setUsername(user.trim());
       }
-      success = next.status !== 'error';
-      await publish(next);
+      success = true;
     });
     setBusy(null);
     return success;
   }
 
-  const state = applyAppearance(snapshot, prefs);
+  const state = useMemo(() => applyAppearance(snapshot, prefs), [snapshot, prefs]);
   return { state, prefs, username, busy, error, setError, logs, log, sync, change };
 }

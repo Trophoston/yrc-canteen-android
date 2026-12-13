@@ -1,143 +1,130 @@
+import { AppState } from 'react-native';
+import { publishWidgets } from '@/widget/publish';
 import { fetchCanteenSnapshot } from './api';
+import { clearInbox } from './inbox';
+import { toSatang } from './money';
+import { androidSync, withSyncLock } from './nativeSync';
+import { postAlert } from './notifications';
+import { balanceAlert, inNotificationHours, shouldFetch } from './syncPolicy';
 import {
-  applyAppearance,
-  clearCredentials,
-  clearPreferences,
-  clearWidgetState,
-  DEFAULT_PREFERENCES,
-  DEFAULT_STATE,
-  loadCredentials,
-  loadPreferences,
-  loadWidgetState as loadStoredState,
-  saveCredentials,
-  saveDebugHtml,
-  savePreferences,
-  saveWidgetState,
+  applyAppearance, clearCredentials, clearPreferences, clearWidgetState, DEFAULT_PREFERENCES,
+  DEFAULT_STATE, loadCredentials, loadPreferences, loadWidgetState as loadStoredState,
+  saveCredentials, saveDebugHtml, savePreferences, saveWidgetState,
 } from './storage';
 import type { Credentials, WidgetPreferences, WidgetState } from './types';
 
 export type LogHandler = (message: string) => void;
-
-export const WIDGET_REFRESH_ACTION = 'canteen.widget.refresh';
-
-// Every widget size registered in app.json. The task handler is shared across all
-// of them; the responsive HelloWidget adapts to whichever size the user picked.
-export const WIDGET_NAMES = ['Canteen2x1', 'Canteen4x1', 'Canteen4x2', 'Canteen4x3', 'Canteen2x2'] as const;
-export const WIDGET_NAME = WIDGET_NAMES[2];
+type Automatic = 'foreground' | 'background';
 
 export async function loadWidgetState(): Promise<WidgetState> {
   const [state, preferences] = await Promise.all([loadStoredState(), loadPreferences()]);
   return applyAppearance(state, preferences);
 }
 
-export async function persistPreferences(preferences: Partial<WidgetPreferences>): Promise<WidgetPreferences> {
-  const updated = await savePreferences(preferences);
-  const state = await loadStoredState();
-  await saveWidgetState(applyAppearance(state, updated));
-  return updated;
-}
-
-/** Update any appearance preference (theme, colours, font, font size, extras) and return the new state. */
 export async function updateAppearance(partial: Partial<WidgetPreferences>): Promise<WidgetState> {
-  await persistPreferences(partial);
-  return loadWidgetState();
+  const [state, preferences] = await Promise.all([loadStoredState(), savePreferences(partial)]);
+  return applyAppearance(state, preferences);
 }
 
-export async function persistCredentials(credentials: Credentials, logger?: LogHandler): Promise<WidgetState> {
-  return syncAccount(credentials, logger);
+export async function scheduleSync(signedIn: boolean, minutes: number) {
+  await androidSync?.schedule(signedIn ? minutes : 0);
 }
 
-export async function refreshWidgetState(logger?: LogHandler): Promise<WidgetState> {
-  return syncAccount(null, logger);
+export async function persistCredentials(credentials: Credentials, logger?: LogHandler) {
+  return manualSync(credentials, logger);
 }
 
-async function syncAccount(newAccount: Credentials | null, logger?: LogHandler): Promise<WidgetState> {
-  logger?.('เริ่มดึงข้อมูลยอดเงินล่าสุด');
-  const [credentials, preferences] = await Promise.all([newAccount ?? loadCredentials(), loadPreferences()]);
-  const baseState: WidgetState = applyAppearance(
-    {
-      status: 'loading',
-      balance: null,
-      ownerName: null,
-      lastUpdatedAt: null,
-      theme: preferences.theme,
-      extras: null,
-    },
-    preferences,
-  );
+export async function refreshWidgetState(logger?: LogHandler) {
+  return manualSync(null, logger);
+}
 
-  if (!credentials) {
-    logger?.('ยังไม่ได้กำหนดบัญชี ขอให้เพิ่มชื่อผู้ใช้และรหัสผ่าน');
-    const state: WidgetState = {
-      ...baseState,
-      status: 'error',
-      errorMessage: 'ใส่บัญชีก่อนใช้งาน',
-    };
-    await saveWidgetState(state);
-    return state;
-  }
-
+async function manualSync(account: Credentials | null, logger?: LogHandler): Promise<WidgetState> {
   try {
-    const snapshot = await fetchCanteenSnapshot(credentials, logger);
-    // Only replace the saved account after the new sign-in has succeeded.
-    if (newAccount) {
-      await saveCredentials(newAccount);
-      await clearWidgetState();
-    }
-    if (snapshot.debugHtml) {
-      await saveDebugHtml(snapshot.debugHtml);
-    }
-    logger?.(`สำเร็จ: พบยอดเงิน ${snapshot.balanceText}`);
-    if (snapshot.ownerName) {
-      logger?.(`เจ้าของบัญชี: ${snapshot.ownerName}`);
-    }
-    const state: WidgetState = applyAppearance(
-      {
-        status: 'ready',
-        balance: snapshot.balanceText,
-        ownerName: snapshot.ownerName,
-        lastUpdatedAt: snapshot.fetchedAt,
-        theme: preferences.theme,
-        extras: snapshot.extras ?? null,
-      },
-      preferences,
-    );
-    await saveWidgetState(state);
-    return state;
-  } catch (error) {
-    console.warn('Failed to refresh canteen data', error);
-    logger?.(
-      error instanceof Error
-        ? `ดึงข้อมูลไม่สำเร็จ: ${error.message}`
-        : 'ดึงข้อมูลไม่สำเร็จ: เกิดข้อผิดพลาดไม่ทราบสาเหตุ',
-    );
-    const state: WidgetState = {
-      ...baseState,
-      status: 'error',
-      errorMessage: error instanceof Error ? error.message : 'ดึงข้อมูลไม่สำเร็จ',
-    };
-    if (!newAccount) await saveWidgetState(state);
-    return state;
+    const result = await withSyncLock(false, () => syncAccount(account, logger));
+    if (result) return result;
+  } catch {
+    logger?.('เช็กยอดไม่สำเร็จ ลองใหม่อีกครั้ง');
+  }
+  // A failed attempt must never erase a good balance or reset the alert baseline.
+  return { ...DEFAULT_STATE, status: 'error', errorMessage: 'อัปเดตไม่สำเร็จ' };
+}
+
+export async function automaticSync(source: Automatic) {
+  try {
+    return await withSyncLock(true, () => syncAccount(null, undefined, source));
+  } catch {
+    // Let the next regular check retry. No failure notifications or sign-in loops.
+    return null;
   }
 }
 
-export async function updateTheme(theme: WidgetPreferences['theme']): Promise<WidgetState> {
-  return updateAppearance({ theme });
+async function syncAccount(account: Credentials | null, logger?: LogHandler, source?: Automatic) {
+  const [saved, prefs, previous] = await Promise.all([
+    loadCredentials(), loadPreferences(), loadStoredState(),
+  ]);
+  if (account && saved) throw new Error('ออกจากระบบก่อนเปลี่ยนบัญชี');
+  const credentials = account ?? saved;
+  if (!credentials) return source ? null : applyAppearance(DEFAULT_STATE, prefs);
+  if (source) {
+    if ((source === 'foreground') !== (AppState.currentState === 'active')) return null;
+    if (!shouldFetch(source, prefs.autoRefreshMinutes, previous.lastUpdatedAt, Date.now())) return null;
+  }
+
+  logger?.('เริ่มดึงข้อมูลยอดเงินล่าสุด');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20_000);
+  const snapshot = await fetchCanteenSnapshot(credentials, controller.signal, !!account, logger)
+    .finally(() => clearTimeout(timeout));
+  if (toSatang(snapshot.balanceText) === null) throw new Error('ไม่พบยอดเงินที่ถูกต้อง');
+
+  if (account) {
+    await clearWidgetState();
+    await clearInbox();
+    await androidSync?.clearAlerts();
+    await saveCredentials({ ...account, userType: snapshot.userType });
+  }
+  if (logger && snapshot.debugHtml) await saveDebugHtml(snapshot.debugHtml);
+  logger?.('อัปเดตยอดเงินสำเร็จ');
+  // Preferences may have changed while the student was waiting for the portal.
+  const latest = await loadPreferences();
+  const state = applyAppearance({
+    status: 'ready',
+    balance: snapshot.balanceText,
+    ownerName: snapshot.ownerName,
+    lastUpdatedAt: snapshot.fetchedAt,
+    theme: latest.theme,
+    extras: snapshot.extras ?? null,
+  }, latest);
+  // Commit before posting. The next process, retry or widget reads this baseline.
+  await saveWidgetState(state);
+  const alert = !account && previous.status === 'ready'
+    ? balanceAlert(previous.balance, snapshot.balanceText, latest) : null;
+  if (alert) {
+    const deliver = inNotificationHours(Date.now(), latest.notificationStart, latest.notificationEnd);
+    await postAlert(alert, deliver).catch(() => false);
+  }
+  if (!source || previous.balance !== state.balance ||
+      JSON.stringify(previous.extras) !== JSON.stringify(state.extras) ||
+      new Date(previous.lastUpdatedAt ?? 0).toDateString() !== new Date(snapshot.fetchedAt).toDateString()) {
+    await publishWidgets(state);
+  }
+  return state;
 }
 
-export async function loadPreferencesWithDefaults(): Promise<WidgetPreferences> {
-  return loadPreferences();
-}
-
-export { DEFAULT_PREFERENCES, loadCredentials } from './storage';
+export { DEFAULT_PREFERENCES, loadCredentials, loadPreferences as loadPreferencesWithDefaults };
 
 export async function logout(logger?: LogHandler): Promise<WidgetState> {
-  logger?.('กำลังออกจากระบบและล้างข้อมูลทั้งหมด');
-  await clearCredentials();
-  await clearWidgetState();
-  await clearPreferences();
-  const clearedState = applyAppearance({ ...DEFAULT_STATE }, DEFAULT_PREFERENCES);
-  await saveWidgetState(clearedState);
-  logger?.('ออกจากระบบสำเร็จ พร้อมสร้างเซสชันใหม่ในการล็อกอินถัดไป');
-  return clearedState;
+  const cleared = await withSyncLock(false, async () => {
+    await clearCredentials();
+    await clearWidgetState();
+    await clearPreferences();
+    await clearInbox();
+    await androidSync?.clearAlerts();
+    const state = applyAppearance(DEFAULT_STATE, DEFAULT_PREFERENCES);
+    await publishWidgets(state);
+    return state;
+  });
+  if (!cleared) throw new Error('ออกจากระบบไม่สำเร็จ');
+  logger?.('ออกจากระบบและล้างข้อมูลในเครื่องแล้ว');
+  return cleared;
 }

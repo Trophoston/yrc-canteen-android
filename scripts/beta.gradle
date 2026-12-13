@@ -1,0 +1,19 @@
+allprojects {
+ if (path == ':app') {
+  plugins.withId('com.android.application') {
+   androidComponents.finalizeDsl { dsl ->
+    def dir = new File(rootDir.parentFile,'.yrc-signing')
+    def signing = dsl.signingConfigs.create('yrcbeta')
+    signing.storeFile = new File(dir,'beta.jks')
+    signing.storePassword = new File(dir,'password').text.trim()
+    signing.keyAlias = 'yrcbeta'
+    signing.keyPassword = signing.storePassword
+    dsl.buildTypes.release.signingConfig = signing
+    dsl.buildTypes.release.applicationIdSuffix = '.beta'
+    dsl.defaultConfig.versionCode = 6
+    dsl.defaultConfig.versionName = '6.0-beta'
+    dsl.sourceSets.release.res.srcDir(new File(dir,'res'))
+   }
+  }
+ }
+}
